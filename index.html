@@ -24,7 +24,8 @@ canvas{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges;c
 const W=320,H=200,VW=240,VH=184,VY=16,TS=16,MW=48,MH=40;
 const cv=document.getElementById('c'),hx=cv.getContext('2d');
 const lo=document.createElement('canvas');lo.width=W*2;lo.height=H*2;
-const g=lo.getContext('2d');
+let g=lo.getContext('2d');const g0=g;
+let ZM=1.5,HZ=3,VYh=48,VWh=720,VHh=552;
 let S=3,R=3;
 function resize(){
   const dpr=window.devicePixelRatio||1;
@@ -34,6 +35,9 @@ function resize(){
   cv.width=Math.round(W*R);cv.height=Math.round(H*R);
   cv.style.width=(W*S)+'px';cv.style.height=(H*S)+'px';
   cv.style.left=((innerWidth-W*S)/2)+'px';cv.style.top=((innerHeight-H*S)/2)+'px';
+  // oddálení světa: kolik hrubých bodů světa připadne na bod obrazovky (raději celé číslo, ať je to ostré)
+  const per=R/2;let z=1.5;for(const q of [1,2,3,4,5]){const c=per/q;if(c>=1.25&&c<=1.8){z=c;break;}}
+  ZM=z;HZ=2*ZM;VYh=Math.round(VY*HZ);VWh=Math.round(VW*HZ);VHh=Math.round(VH*HZ);
 }
 addEventListener('resize',resize);resize();
 
@@ -101,10 +105,13 @@ function initAudio(){
   }catch(e){AC=null;}
 }
 function sfx(k,o={}){
-  if(!AC||!sfxOn)return;const now=AC.currentTime;
-  const gap={musket:.03,pistol:.03,axe:.03,blade:.03,thud:.05,die:.08,type:.04}[k]||.07;
-  if(lastSfx[k]&&now-lastSfx[k]<gap)return;lastSfx[k]=now;
-  if(voices>16&&!['sel','ok','done','alert','err','click','type'].includes(k))return;
+  if(!AC||!sfxOn)return;const GUN=k==='musket'||k==='rifle'||k==='pistol';
+  // salva: výstřely těsně po sobě se trochu rozhodí v čase, místo aby splynuly
+  let dl=o.delay||0;if(GUN&&lastSfx[k]&&AC.currentTime-lastSfx[k]<.15)dl+=.03+Math.random()*.13;
+  const now=AC.currentTime+dl;
+  const gap={axe:.03,blade:.03,thud:.05,die:.08,type:.04,whiz:.12,musket:.012,rifle:.012,pistol:.012}[k]||.07;
+  if(lastSfx[k]&&AC.currentTime-lastSfx[k]<gap)return;lastSfx[k]=AC.currentTime;
+  if(voices>(GUN?22:16)&&!['sel','ok','done','alert','err','click','type'].includes(k))return;
   const UIS=['sel','ok','done','alert','err','click','type'];const vol=o.vol==null?1:o.vol,pan=o.pan||0,wet=o.wet==null?(UIS.includes(k)?0:1):o.wet;
   const out=AC.createGain();out.gain.value=vol;
   let node=out;if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=clamp(pan,-1,1);out.connect(p);node=p;}
@@ -117,8 +124,24 @@ function sfx(k,o={}){
     const gn=AC.createGain();gn.gain.setValueAtTime(.0001,now+t0);gn.gain.exponentialRampToValueAtTime(v,now+t0+.003);gn.gain.exponentialRampToValueAtTime(.0001,now+t0+dur);s.connect(f);f.connect(gn);gn.connect(out);s.start(now+t0,Math.random()*.4);s.stop(now+t0+dur+.03);longest=Math.max(longest,t0+dur);};
   switch(k){
     // výstřel z muškety / ručnice: prásknutí, dunění a hřmot střelného prachu
-    case 'musket':noise(0,.09,3500,.9,'highpass',.5);noise(0,.45,900,1.1,'lowpass',.8,160);tone(rnd(60,75),0,.3,'sine',.5,35);noise(.04,.6,500,.25,'lowpass',.5,120);break;
-    case 'pistol':noise(0,.06,4200,.7,'highpass',.5);noise(0,.25,1400,.6,'lowpass',.8,300);tone(rnd(95,120),0,.15,'sine',.25,50);break;
+    // mušketa: cvak křesadla, zasyčení prachu na pánvičce, pak hluboká rána a ozvěna údolím
+    case 'musket':{const lk=rnd(.07,.12);
+      noise(0,.012,6000,.35,'highpass',.7);tone(rnd(2400,2900),0,.018,'square',.04);
+      noise(.012,lk-.005,4500,.28,'bandpass',1.2,2600);
+      noise(lk,.05,3000,.8,'highpass',.6);noise(lk,.55,1100,.9,'lowpass',.7,110);tone(rnd(52,60),lk,.42,'sine',.5,28);tone(rnd(90,110),lk,.12,'triangle',.25,45);
+      noise(lk+.05,.9,420,.28,'lowpass',.6,90);
+      noise(lk+rnd(.28,.36),.5,520,.16,'lowpass',.7,140);noise(lk+rnd(.6,.75),.6,380,.09,'lowpass',.7,110);
+      if(o.reload){const r=lk+rnd(1.1,1.4);tone(3100,r,.02,'triangle',.02);tone(2500,r+.09,.02,'triangle',.018);noise(r+.15,.1,2500,.03,'bandpass',3);}break;}
+    // ručnice pytláka: kratší, ostřejší a vyšší prásknutí
+    case 'rifle':{const lk=rnd(.04,.07);
+      noise(0,.01,6500,.3,'highpass',.7);tone(rnd(2900,3300),0,.014,'square',.035);noise(.01,lk-.006,5200,.18,'bandpass',1.5,3800);
+      noise(lk,.035,5200,.85,'highpass',.7);noise(lk,.26,2000,.95,'lowpass',.9,320);tone(rnd(85,100),lk,.2,'sine',.42,48);
+      noise(lk+rnd(.18,.24),.32,800,.12,'lowpass',.8,200);
+      if(o.reload){const r=lk+rnd(.8,1);tone(3400,r,.015,'triangle',.018);tone(2900,r+.07,.015,'triangle',.015);}break;}
+    // jezdecká pistole: suché krátké lusknutí
+    case 'pistol':noise(0,.03,5500,1.1,'highpass',.7);noise(0,.13,1900,1,'bandpass',.9,600);tone(rnd(135,160),0,.09,'triangle',.4,70);noise(.02,.18,900,.15,'lowpass',.7,250);break;
+    // kule hvízdne kolem
+    case 'whiz':{const f=rnd(2600,3400);tone(f,0,.16,'sine',.16,f*.45);noise(0,.14,f,.5,'bandpass',6,f*.5);break;}
     // úder valaškou: tupý úder dřeva a masa
     case 'axe':noise(0,.12,rnd(500,800),.9,'lowpass',1.2,150);tone(rnd(140,190),0,.1,'triangle',.35,70);noise(0,.03,3000,.25,'highpass');break;
     // řinčení oceli (halapartna, palaš)
@@ -1267,12 +1290,12 @@ function fire(u,t){
   if(!isB(t)&&t.type==='povoz')dmg*=.7;
   const tx=isB(t)?clamp(u.x,t.tx*16+2,t.tx*16+t.w*16-2):t.x,ty=isB(t)?clamp(u.y,t.ty*16+2,t.ty*16+t.h*16-2):t.y;
   {const dd=dir8(tx-u.x,ty-u.y);if(dd!=null)u.d8=dd;}
-  if(d.ranged){G.fx.push({k:'tracer',x:u.x,y:u.y,x2:tx,y2:ty,life:.09,t:0});G.fx.push({k:'smoke',x:u.x,y:u.y,life:.7,t:0});sfxAt(u.type==='zved'?'pistol':'musket',u);}
+  if(d.ranged){G.fx.push({k:'tracer',x:u.x,y:u.y,x2:tx,y2:ty,life:.09,t:0});G.fx.push({k:'smoke',x:u.x,y:u.y,life:.7,t:0});const gk=u.type==='zved'?'pistol':u.type==='pytlak'?'rifle':'musket';sfxAt(gk,u,{reload:Math.random()<.5});if(!isB(t)&&Math.random()<.3)sfxAt('whiz',t,{delay:.12});}
   else{sfxAt(isB(t)?'thud':(u.type==='drab'||u.type==='kyrys'?'blade':'axe'),u);if(!isB(t)&&Math.random()<.3)sfxAt('blade',t);}
   G.fx.push({k:'spark',x:tx,y:ty,life:.18,t:0});
   damage(t,dmg,u);
 }
-function sfxAt(k,e){if(!G||!(e.team===0||vis[tidx(e)]))return;const [ix,iy]=wIso(e.x,e.y),sx=ix-G.cam.x,sy=iy-G.cam.y,on=sx>-48&&sx<VW*HR+48&&sy>-48&&sy<VH*HR+48;sfx(k,{pan:clamp((sx-VW*HR/2)/(VW*HR/2),-1,1)*.8,vol:on?1:.35});}
+function sfxAt(k,e,o={}){if(!G||!(e.team===0||vis[tidx(e)]))return;const [ix,iy]=wIso(e.x,e.y),sx=ix-G.cam.x,sy=iy-G.cam.y,on=sx>-48&&sx<VW*HZ+48&&sy>-48&&sy<VH*HZ+48;sfx(k,{...o,pan:clamp((sx-VW*HZ/2)/(VW*HZ/2),-1,1)*.8,vol:on?1:.35});}
 function damage(t,dmg,src){
   if(!isB(t)){const d=DEF[t.type];if(d.formation&&G.formation[t.team]&&G.units.some(o=>o!==t&&o.team===t.team&&o.type==='drab'&&Math.abs(o.x-t.x)<22&&Math.abs(o.y-t.y)<22))dmg*=.75;}
   t.hp-=dmg;t.lastHit=G.t;
@@ -1609,7 +1632,7 @@ cv.addEventListener('pointermove',e=>{
   if(!ptr.down)return;ptr.x=p.x;ptr.y=p.y;
   if(Math.hypot(p.x-ptr.sx,p.y-ptr.sy)>4)ptr.drag=true;
   if(ptr.drag&&scene==='game'&&!UI.menu&&inView(ptr.sx,ptr.sy)&&(ptr.type==='touch'||ptr.btn===1)){
-    G.cam.x=clamp(ptr.camSX-(p.x-ptr.sx)*HR*1.5,0,MAPW-VW*HR);G.cam.y=clamp(ptr.camSY-(p.y-ptr.sy)*HR*1.5,0,MAPH-VH*HR);}
+    G.cam.x=clamp(ptr.camSX-(p.x-ptr.sx)*HZ*1.5,0,MAPW-VW*HZ);G.cam.y=clamp(ptr.camSY-(p.y-ptr.sy)*HZ*1.5,0,MAPH-VH*HZ);}
 });
 cv.addEventListener('pointerup',e=>{
   if(!ptr.down)return;ptr.down=false;const p=toNative(e);
@@ -1642,7 +1665,7 @@ function rightClick(p){
   const b=hitBtn(p.x,p.y);if(b&&b.rfn){b.rfn();return;}
   if(scene!=='game'||UI.menu)return;
   if(G.placing){G.placing=null;return;}
-  if(inView(p.x,p.y)&&G.sel.length){const [wx,wy]=s2w(p.x,p.y);command(wx,wy,p.x*HR,p.y*HR);}
+  if(inView(p.x,p.y)&&G.sel.length){const [wx,wy]=s2w(p.x,p.y);command(wx,wy,p.x*HZ,p.y*HZ);}
 }
 function ownUnitAt(hx,hy){return unitAtScreen(hx,hy,u=>u.team===0);}
 function enemyAt(hx,hy){
@@ -1650,12 +1673,12 @@ function enemyAt(hx,hy){
   return bldAtScreen(hx,hy,b=>b.team!==0);
 }
 function worldClick(p,shift){
-  const hx=p.x*HR,hy=p.y*HR,[wx,wy]=s2w(p.x,p.y);
+  const hx=p.x*HZ,hy=p.y*HZ,[wx,wy]=s2w(p.x,p.y);
   if(G.placing){const d=BDEF[G.placing];placeBuilding(G.placing,Math.floor(wx/16)-((d.w-1)>>1),Math.floor(wy/16)-((d.h-1)>>1));return;}
   const u=ownUnitAt(hx,hy);
   if(u){
     const now=performance.now();
-    if(G.lastClick.id===u.id&&now-G.lastClick.t<350){G.sel=G.units.filter(o=>{if(o.team!==0||o.type!==u.type)return false;const [sx,sy]=scrW(o.x,o.y);return sx>=0&&sx<VW*HR&&sy>=VY*HR&&sy<H*HR;});}
+    if(G.lastClick.id===u.id&&now-G.lastClick.t<350){G.sel=G.units.filter(o=>{if(o.team!==0||o.type!==u.type)return false;const [sx,sy]=scrW(o.x,o.y);return sx>=0&&sx<VW*HZ&&sy>=VY*HZ&&sy<H*HZ;});}
     else if(shift){if(G.sel.includes(u))G.sel=G.sel.filter(o=>o!==u);else G.sel.push(u);}
     else G.sel=[u];
     G.lastClick={t:now,id:u.id};G.selB=null;sfx('sel');return;
@@ -1666,7 +1689,7 @@ function worldClick(p,shift){
   G.selB=null;
 }
 function boxSelect(x0,y0,x1,y1,shift){
-  const ax=Math.min(x0,x1)*HR,bx=Math.max(x0,x1)*HR,ay=Math.min(y0,y1)*HR,by=Math.max(y0,y1)*HR;
+  const ax=Math.min(x0,x1)*HZ,bx=Math.max(x0,x1)*HZ,ay=Math.min(y0,y1)*HZ,by=Math.max(y0,y1)*HZ;
   let s=G.units.filter(u=>{if(u.team!==0)return false;const [sx,sy]=scrW(u.x,u.y);return sx>=ax&&sx<=bx&&sy-12>=ay-8&&sy-12<=by;});
   if(s.some(u=>!DEF[u.type].harv))s=s.filter(u=>!DEF[u.type].harv);
   G.sel=shift?[...new Set(G.sel.concat(s))]:s;if(s.length){G.selB=null;sfx('sel');}
@@ -1794,11 +1817,11 @@ function drawEnd(t){
 // ---------- Herní obrazovka (svět kreslený v plném rozlišení 640×400) ----------
 function shadowE(x,cx,cy,rw,rh,a=.32){x.fillStyle=`rgba(0,0,0,${a})`;for(let dy=-rh;dy<=rh;dy++){const w=Math.round(rw*Math.sqrt(1-(dy*dy)/(rh*rh+.01)));x.fillRect(cx-w,cy+dy,w*2,1);}}
 // ---------- Herní obrazovka v izometrii ----------
-const VYh=VY*HR,VWh=VW*HR,VHh=VH*HR;
+const WC=mk(8,8);let WX=WC.getContext('2d');
 const scrW=(wx,wy)=>{const [ix,iy]=wIso(wx,wy);return [Math.round(ix-G.cam.x),Math.round(iy-G.cam.y)+VYh];};
 const scrT=(tx,ty)=>{const [ix,iy]=isoP(tx,ty);return [Math.round(ix-G.cam.x),Math.round(iy-G.cam.y)+VYh];};
 // logické souřadnice obrazovky (320×200) -> svět
-function s2w(lx,ly){const [tx,ty]=unIsoP(lx*HR+G.cam.x,(ly-VY)*HR+G.cam.y);return [tx*TS,ty*TS];}
+function s2w(lx,ly){const [tx,ty]=unIsoP(lx*HZ+G.cam.x,(ly-VY)*HZ+G.cam.y);return [tx*TS,ty*TS];}
 function bldScreen(b){const img=getBImg(b.type,b.side),[sx,sy]=scrT(b.tx,b.ty);return [sx-img.org[0],sy-img.org[1],img];}
 function bldAtScreen(hx,hy,filter){
   const list=G.blds.filter(b=>(!filter||filter(b))&&(explored[b.ty*MW+b.tx]||explored[(b.ty+b.h-1)*MW+b.tx+b.w-1])).sort((a,b)=>(b.tx+b.ty+b.w+b.h)-(a.tx+a.ty+a.w+a.h));
@@ -1812,8 +1835,11 @@ let FOGD=null,FOGC=null;
 function genFogDiamond(){const c=mk(80,40),x=c.getContext('2d'),id=x.createImageData(80,40);
   for(let Y=0;Y<40;Y++)for(let X=0;X<80;X++){const e=1-(Math.abs(X+.5-40)/32+Math.abs(Y+.5-20)/16);const a=Math.max(0,Math.min(1,1+e*5));const k=(Y*80+X)*4;id.data[k+3]=Math.round(a*255);}
   x.putImageData(id,0,0);FOGD=c;FOGC=mk(VWh,VHh);}
+function fogCanvas(){if(FOGC.width!==VWh||FOGC.height!==VHh){FOGC.width=VWh;FOGC.height=VHh;}return FOGC;}
 function drawGame(t){
   if(TERRQ)terrainStep(1e9);if(DIRTY.size)flushDirty();
+  const WWw=Math.round(W*HZ),WHh=Math.round(H*HZ);if(WC.width!==WWw||WC.height!==WHh){WC.width=WWw;WC.height=WHh;WX=WC.getContext('2d');}
+  g=WX;g.setTransform(1,0,0,1,0,0);g.imageSmoothingEnabled=false;
   const CX=Math.round(G.cam.x),CY=Math.round(G.cam.y);
   g.save();g.setTransform(1,0,0,1,0,0);g.beginPath();g.rect(0,VYh,VWh,VHh);g.clip();
   g.fillStyle='#000';g.fillRect(0,VYh,VWh,VHh);
@@ -1875,7 +1901,7 @@ function drawGame(t){
   }
   // mlha války
   if(!FOGD)genFogDiamond();
-  {const fx=FOGC.getContext('2d');fx.clearRect(0,0,VWh,VHh);let any=false;
+  {const fx=fogCanvas().getContext('2d');fx.clearRect(0,0,VWh,VHh);let any=false;
    for(const i of vt){if(!explored[i]||vis[i])continue;const [sx,sy]=scrT(i%MW,(i/MW)|0);fx.drawImage(FOGD,sx-40,sy-4-VYh);any=true;}
    if(any){g.globalAlpha=.42;g.drawImage(FOGC,0,VYh);g.globalAlpha=1;}
    for(const i of vt){if(explored[i])continue;const [sx,sy]=scrT(i%MW,(i/MW)|0);g.drawImage(FOGD,sx-40,sy-4);}}
@@ -1887,9 +1913,9 @@ function drawGame(t){
     diamondOutline(tx,ty,d.w,d.h,ok?'#a0ffa0':'#ff8080');
   }else if(inView(UI.mouse.x,UI.mouse.y)&&UI.mouse.type==='mouse'){const [wx,wy]=s2w(UI.mouse.x,UI.mouse.y);const tx=Math.floor(wx/16),ty=Math.floor(wy/16);if(tx>=0&&ty>=0&&tx<MW&&ty<MH)diamondFill(tx,ty,'#ffffff',.1);}
   if(ptr.down&&ptr.drag&&ptr.type!=='touch'&&ptr.btn===0&&inView(ptr.sx,ptr.sy)){
-    const x0=Math.round(Math.min(ptr.sx,ptr.x)*HR),y0=Math.round(Math.min(ptr.sy,ptr.y)*HR),w=Math.round(Math.abs(ptr.x-ptr.sx)*HR),h=Math.round(Math.abs(ptr.y-ptr.sy)*HR);
+    const x0=Math.round(Math.min(ptr.sx,ptr.x)*HZ),y0=Math.round(Math.min(ptr.sy,ptr.y)*HZ),w=Math.round(Math.abs(ptr.x-ptr.sx)*HZ),h=Math.round(Math.abs(ptr.y-ptr.sy)*HZ);
     rc(g,x0,y0,w,1,'#80ff80');rc(g,x0,y0+h,w,1,'#80ff80');rc(g,x0,y0,1,h,'#80ff80');rc(g,x0+w,y0,1,h+1,'#80ff80');g.globalAlpha=.08;rc(g,x0,y0,w,h,'#80ff80');g.globalAlpha=1;}
-  g.restore();
+  g.restore();g=g0;g.clearRect(0,VY,VW,VH);G.worldDrawn=true;
   if(G.msg&&G.t-G.msg.t<(G.msg.t===G.goalT?9:4)){const lines=wrap(G.msg.text,8,228);const hgt=lines.length*8+3;rc(g,2,H-hgt-2,236,hgt,'rgba(0,0,0,.6)');lines.forEach((l,k)=>txt(l,6,H-hgt-1+k*8,8,G.msg.col));}
   else if(UI.hover&&UI.hover.tip){rc(g,2,H-12,236,10,'rgba(0,0,0,.6)');txt(UI.hover.tip,6,H-12,8,'#f0e4c8');}
   drawTopBar(t);drawPanel(t);
@@ -2067,10 +2093,10 @@ function drawMenu(){
 //  SMYČKA
 // =====================================================================
 function scroll(dt){
-  const sp=420*dt;let dx=0,dy=0;
+  const sp=420*ZM/1.5*dt;let dx=0,dy=0;
   if(keys.ArrowLeft||keys.a||keys.A)dx-=sp;if(keys.ArrowRight||keys.d||keys.D)dx+=sp;if(keys.ArrowUp||keys.w||keys.W)dy-=sp;if(keys.ArrowDown||keys.s||keys.S)dy+=sp;
   if(UI.mouse.type==='mouse'&&!ptr.down&&document.hasFocus()){const m=UI.mouse;if(m.x<3)dx-=sp;if(m.x>W-3)dx+=sp;if(m.y<3)dy-=sp;if(m.y>H-3)dy+=sp;}
-  G.cam.x=clamp(G.cam.x+dx,0,MAPW-VW*HR);G.cam.y=clamp(G.cam.y+dy,0,MAPH-VH*HR);
+  G.cam.x=clamp(G.cam.x+dx,0,MAPW-VW*HZ);G.cam.y=clamp(G.cam.y+dy,0,MAPH-VH*HZ);
 }
 let last=performance.now();
 function frame(now){
@@ -2087,6 +2113,10 @@ function frame(now){
     }
     else if(scene==='end')drawEnd(t);
   }catch(err){console.error(err);}
+  g=g0;
+  if(scene==='game'&&G&&G.worldDrawn){const per=R/2/ZM;hx.imageSmoothingEnabled=Math.abs(per-Math.round(per))>.05&&per<3;hx.imageSmoothingQuality='high';
+    hx.fillStyle='#000';hx.fillRect(0,0,cv.width,cv.height);
+    hx.drawImage(WC,0,VYh,VWh,VHh,0,Math.round(VY*R),Math.round(VW*R),Math.round(VH*R));G.worldDrawn=false;}
   hx.imageSmoothingEnabled=false;hx.drawImage(lo,0,0,cv.width,cv.height);flushTexts();
   requestAnimationFrame(frame);
 }
@@ -2094,7 +2124,7 @@ initGfx();genTitle();
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('10px VT323'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
 
 // Testovací háčky
-window.__game={revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
+window.__game={get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
 </script>
 </body>
 </html>
