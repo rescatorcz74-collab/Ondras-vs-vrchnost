@@ -628,6 +628,7 @@ function horseFront(x,o,H,M,f,team,gold,back){
 const SPRC={};
 function getSprite(type,side,dir,frame,full,atk){
   dir=((dir|0)%8+8)%8;
+  if(PX.ready){if(type==='povoz')return pxWagon(side,dir,full);if(PXM.units[type])return pxUnit(type,dir,0);}
   const key=type+side+dir+frame+(full?1:0)+(atk?1:0);if(SPRC[key])return SPRC[key];
   const t=TEAMC[side],res=v=>v==='TEAM'?t.c:v==='TEAML'?t.l:v==='TEAMD'?t.d:v;
   const mirror=[0,0,0,1,1,1,0,0][dir];let c;
@@ -645,6 +646,24 @@ function getSprite(type,side,dir,frame,full,atk){
 // směr na obrazovce z pohybu ve světě (logické souřadnice)
 function dir8(dx,dy){const sx=dx-dy,sy=(dx+dy)*.5;if(Math.abs(sx)+Math.abs(sy)<1e-4)return null;return ((Math.round(Math.atan2(sy,sx)/(Math.PI/4))%8)+8)%8;}
 
+// ---------- Grafika z PixelLabu (jednotky, povozy, budovy) ----------
+const PXM={"units":{"valaska":{"w":68,"h":68,"feet":58,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"pytlak":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"ondras":{"w":68,"h":68,"feet":57,"tall":49,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"drab":{"w":68,"h":68,"feet":57,"tall":47,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"musket":{"w":68,"h":68,"feet":57,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"zved":{"w":92,"h":92,"feet":83,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}},"kyrys":{"w":92,"h":92,"feet":84,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}}},"bld":{"yard_z":{"org":[86,96],"baseY":161,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_z":{"org":[80,67],"baseY":137,"anc":{"flags":[],"wins":[],"smoke":[[80,42]],"fire":[],"vents":[[66,72],[96,84],[50,92]],"hub":null}},"refinery_z":{"org":[88,78],"baseY":166,"anc":{"flags":[],"wins":[],"smoke":[[126,16]],"fire":[],"vents":[],"hub":null}},"stable_z":{"org":[89,78],"baseY":167,"anc":{"flags":[],"wins":[],"smoke":[[143,4]],"fire":[],"vents":[],"hub":null}},"outpost_z":{"org":[79,146],"baseY":211,"anc":{"flags":[[66,8]],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"yard_k":{"org":[88,117],"baseY":192,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_k":{"org":[79,129],"baseY":194,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":[54,66]}},"refinery_k":{"org":[88,100],"baseY":188,"anc":{"flags":[],"wins":[],"smoke":[[86,34]],"fire":[],"vents":[],"hub":null}},"barracks_k":{"org":[80,97],"baseY":168,"anc":{"flags":[],"wins":[],"smoke":[[90,16]],"fire":[],"vents":[],"hub":null}},"stable_k":{"org":[88,73],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"outpost_k":{"org":[78,149],"baseY":218,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"barracks_z":{"org":[82,83],"baseY":152,"anc":{"flags":[],"wins":[[80,101]],"smoke":[],"fire":[],"vents":[],"hub":null}}},"wagon":{"povoz_z":{"w":97,"h":97,"feet":84},"povoz_k":{"w":97,"h":97,"feet":88}}};
+const PX={ready:false,img:{}};
+(function(){const L=[...Object.keys(PXM.units),...Object.keys(PXM.wagon),...Object.keys(PXM.bld).map(k=>'b_'+k)];let n=0,bad=0;
+  const done=()=>{if(n+bad<L.length||bad)return;PX.ready=true;for(const q in BIMG)delete BIMG[q];for(const q in SPRC)delete SPRC[q];for(const q in ICONS)delete ICONS[q];};
+  for(const k of L){const im=new Image();im.onload=()=>{PX.img[k]=im;n++;done();};im.onerror=()=>{bad++;};im.src='px/'+k+'.png';}})();
+const PXROW=[0,1,2,1,0,3,4,3],PXMIR=[0,0,0,1,1,1,0,0],PXC={};
+function pxUnit(type,dir,col){dir=((dir|0)%8+8)%8;const m=PXM.units[type],key=type+dir+'_'+col;let c=PXC[key];if(c)return c;
+  c=mk(m.w,m.h);c.getContext('2d').drawImage(PX.img[type],col*m.w,PXROW[dir]*m.h,m.w,m.h,0,0,m.w,m.h);if(PXMIR[dir])c=flipC(c);c.feet=m.feet;PXC[key]=c;return c;}
+function pxWagon(side,dir,full){dir=((dir|0)%8+8)%8;const t='povoz_'+side,m=PXM.wagon[t],key=t+dir+(full?1:0);let c=PXC[key];if(c)return c;
+  c=mk(m.w,m.h);c.getContext('2d').drawImage(PX.img[t],dir*m.w,(full?1:0)*m.h,m.w,m.h,0,0,m.w,m.h);c.feet=m.feet;PXC[key]=c;return c;}
+const pxIsGreen=(r,g,b)=>g>r+8&&g>b+4;
+function pxBld(type,side){const k=type+'_'+side,m=PXM.bld[k],im=PX.img['b_'+k];
+  const body=mk(im.width,im.height);body.getContext('2d').drawImage(im,0,0);const fin=mk(im.width,im.height);fin.getContext('2d').drawImage(body,0,0);
+  fin.body=body;fin.org=m.org;fin.baseY=m.baseY;fin.anc=JSON.parse(JSON.stringify(m.anc));fin.px=true;return fin;}
+// stín jen ze stavby, ne z trávníku pod ní
+function pxShadowSrc(c,baseY){const o=mk(c.width,c.height),x=o.getContext('2d');x.drawImage(c,0,0);const id=x.getImageData(0,0,c.width,c.height),d=id.data;
+  for(let i=0;i<d.length;i+=4){const Y=(i/4/c.width)|0;if(Y>baseY-26||pxIsGreen(d[i],d[i+1],d[i+2]))d[i+3]=0;}x.putImageData(id,0,0);return o;}
 // ---------- Budovy v izometrii ----------
 const BIMG={};const TOPB=124;
 function genBld(type,side){
@@ -816,7 +835,7 @@ function bldShadow(c,baseY){
 }
 function bldDamaged(fin){
   const c=mk(fin.width,fin.height),x=c.getContext('2d');x.drawImage(fin.body,0,0);const d=x.getImageData(0,0,c.width,c.height).data,R=mulberry(fin.width*3+fin.height);
-  const op=(X,Y)=>X>=0&&Y>=0&&X<c.width&&Y<c.height&&d[(Y*c.width+X)*4+3]>200;
+  const op=(X,Y)=>{if(X<0||Y<0||X>=c.width||Y>=c.height)return false;const k=(Y*c.width+X)*4;return d[k+3]>200&&!(fin.px&&(pxIsGreen(d[k],d[k+1],d[k+2])||Y>fin.baseY-30));};
   const pts=[];for(let k=0;k<900&&pts.length<7;k++){const X=R()*c.width|0,Y=R()*c.height|0;if(op(X,Y)&&op(X-5,Y)&&op(X+5,Y)&&op(X,Y-4)&&op(X,Y+4)&&!pts.some(p=>Math.abs(p[0]-X)+Math.abs(p[1]-Y)<14))pts.push([X,Y]);}
   x.globalCompositeOperation='source-atop';
   for(const [X,Y] of pts){
@@ -833,7 +852,7 @@ function bldDamaged(fin){
   x.fillStyle='rgba(30,22,14,.14)';x.fillRect(0,0,c.width,c.height);
   const out=mk(fin.width,fin.height),ox=out.getContext('2d');ox.drawImage(fin,0,0);ox.drawImage(c,0,0);return out;
 }
-function getBImg(type,side){const k=type+side;if(!BIMG[k]){const b=genBld(type,side);BIMG[k]=b;b.shadow=bldShadow(b.body,b.baseY);b.dmg=bldDamaged(b);
+function getBImg(type,side){const k=type+side;if(!BIMG[k]){const b=(PX.ready&&PXM.bld[type+'_'+side])?pxBld(type,side):genBld(type,side);BIMG[k]=b;b.shadow=bldShadow(b.px?pxShadowSrc(b.body,b.baseY):b.body,b.baseY);b.dmg=bldDamaged(b);
     const bd=b.body,d=bd.getContext('2d').getImageData(0,0,bd.width,bd.height).data;let x0=1e9,y0=1e9,x1=0,y1=0;for(let yy=0;yy<bd.height;yy++)for(let xx=0;xx<bd.width;xx++)if(d[(yy*bd.width+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy;}b.bbox=[x0,y0,x1-x0+1,y1-y0+1];}
   return BIMG[k];}
 
@@ -1298,7 +1317,7 @@ function fire(u,t){
 function sfxAt(k,e,o={}){if(!G||!(e.team===0||vis[tidx(e)]))return;const [ix,iy]=wIso(e.x,e.y),sx=ix-G.cam.x,sy=iy-G.cam.y,on=sx>-48&&sx<VW*HZ+48&&sy>-48&&sy<VH*HZ+48;sfx(k,{...o,pan:clamp((sx-VW*HZ/2)/(VW*HZ/2),-1,1)*.8,vol:on?1:.35});}
 function damage(t,dmg,src){
   if(!isB(t)){const d=DEF[t.type];if(d.formation&&G.formation[t.team]&&G.units.some(o=>o!==t&&o.team===t.team&&o.type==='drab'&&Math.abs(o.x-t.x)<22&&Math.abs(o.y-t.y)<22))dmg*=.75;}
-  t.hp-=dmg;t.lastHit=G.t;
+  t.hp-=dmg;t.lastHit=G.t;t.lastRanged=!!(src&&src.type&&DEF[src.type]&&DEF[src.type].ranged);
   if(src&&!isB(t)&&!t.tgt&&t.order!=='move'&&!DEF[t.type].harv&&src.hp>0)t.tgt=src;
   if(t.team===1&&src)G.ai.alert={src,t:G.t};
   if(t.team===0&&src&&!isB(src)&&(isB(t)||DEF[t.type].harv))G.palert={src,t:G.t};
@@ -1536,6 +1555,7 @@ function update(dt){
   for(const u of G.units)if(u.hp<=0&&!u.dead){u.dead=true;G.stats.lost[u.team]++;G.stats.killed[1-u.team]++;
     G.fx.push(DEF[u.type].cls==='foot'?{k:'blood',x:u.x,y:u.y,life:6,t:0}:{k:'boom',x:u.x,y:u.y,life:.6,t:0,small:true});
     {const cl=DEF[u.type].cls;sfxAt(cl==='foot'?'die':cl==='horse'?'horse':'boom',u);}
+    if(PX.ready&&PXM.units[u.type])G.fx.push({k:'corpse',type:u.type,x:u.x,y:u.y,d8:u.d8==null?2:u.d8,cut:!u.lastRanged,life:22,t:0});
     if(u.type==='ondras'){if(u.team===1)msg(G.side==='k'?'Ondráš je v okovech!':'Ondráš je v okovech!','#90e070');else{G.ondrasBack=G.t+45;msg('Ondráš je raněn – chlapi ho odnesli do sluje. Vrátí se za 45 s.','#e0c060');}}
     else if(u.team===0&&u.type==='povoz')msg('Ztratili jsme těžební povoz!','#ff7060');}
   G.units=G.units.filter(u=>!u.dead);
@@ -1830,7 +1850,7 @@ function bldAtScreen(hx,hy,filter){
     const [u,v]=unIsoP(hx+G.cam.x,hy-VYh+G.cam.y);if(u>=b.tx&&u<b.tx+b.w&&v>=b.ty&&v<b.ty+b.h)return b;}
   return null;
 }
-function unitAtScreen(hx,hy,filter){let best=null,bd=15;for(const u of G.units){if(!filter(u))continue;const [sx,sy]=scrW(u.x,u.y),d=Math.hypot(sx-hx,sy-14-hy);if(d<bd){bd=d;best=u;}}return best;}
+function unitAtScreen(hx,hy,filter){let best=null,bd=1e9;for(const u of G.units){if(!filter(u))continue;const ft=DEF[u.type].cls==='foot',off=PX.ready?(ft?22:28):14,rad=PX.ready?(ft?18:26):15;const [sx,sy]=scrW(u.x,u.y),d=Math.hypot(sx-hx,sy-off-hy);if(d<rad&&d<bd){bd=d;best=u;}}return best;}
 let FOGD=null,FOGC=null;
 function genFogDiamond(){const c=mk(80,40),x=c.getContext('2d'),id=x.createImageData(80,40);
   for(let Y=0;Y<40;Y++)for(let X=0;X<80;X++){const e=1-(Math.abs(X+.5-40)/32+Math.abs(Y+.5-20)/16);const a=Math.max(0,Math.min(1,1+e*5));const k=(Y*80+X)*4;id.data[k+3]=Math.round(a*255);}
@@ -1858,19 +1878,26 @@ function drawGame(t){
     if(u.team!==0){if(!vis[i])continue;if(isHidden(u)&&!nearAny(0,u,26))continue;}else if(isHidden(u))alpha=.6;
     occupied.add(i);objs.push({d:(u.x+u.y)/TS,k:2,o:u,sx,sy,alpha});}
   for(const tr of TREES){const [sx,sy]=scrT(tr.x,tr.y);if(sx<-40||sx>VWh+40||sy<VYh-10||sy>VYh+VHh+60)continue;if(!explored[tr.i])continue;objs.push({d:tr.x+tr.y,k:1,o:tr,sx,sy});}
+  for(const f of G.fx)if(f.k==='corpse'&&(vis[tileXY(f.x,f.y)]||f.t<1)){const [sx,sy]=scrW(f.x,f.y);objs.push({d:(f.x+f.y)/TS-.3,k:3,o:f,sx,sy});}
   objs.sort((a,b)=>a.d-b.d);
   for(const ob of objs){
     if(ob.k===0){const b=ob.o,p=b.built==null?1:b.built;g.globalAlpha=.34*p;g.drawImage(ob.img.shadow,ob.bx,ob.by);g.globalAlpha=1;}
     else if(ob.k===1)shadowE(g,ob.sx+5,ob.sy,10,4,.3);
-    else{const cl=DEF[ob.o.type].cls;shadowE(g,ob.sx+1,ob.sy+1,cl==='foot'?7:14,3,.35*ob.alpha);}
+    else if(ob.k===2){const cl=DEF[ob.o.type].cls;shadowE(g,ob.sx+1,ob.sy+1,cl==='foot'?7:14,3,.35*ob.alpha);}
   }
   for(const f of G.fx)if(f.k==='blood'){const [sx,sy]=scrW(f.x,f.y),a=1-f.t/f.life;g.globalAlpha=a;rc(g,sx-4,sy,8,3,'#5a0e0e');rc(g,sx-2,sy-1,4,1,'#7a1414');rc(g,sx+3,sy+2,2,1,'#5a0e0e');g.globalAlpha=1;}
   for(const ob of objs){
     if(ob.k===0)drawBuildingIso(ob.o,ob.bx,ob.by,ob.img,t);
     else if(ob.k===1){const tr=ob.o;if(occupied.has(tr.i))g.globalAlpha=.5;g.drawImage(tr.img,ob.sx-(tr.img.width>>1),ob.sy-tr.img.feet+3);g.globalAlpha=1;}
+    else if(ob.k===3){const f=ob.o,c=PXM.units[f.type].cols,an=(f.cut&&c.dcut)?c.dcut:c.dshot,spr=pxUnit(f.type,f.d8,an[0]+Math.min(an[1]-1,Math.floor(f.t/.1)));g.globalAlpha=f.t>f.life-3?(f.life-f.t)/3:1;g.drawImage(spr,ob.sx-(spr.width>>1),ob.sy+2-spr.feet);g.globalAlpha=1;}
     else{const u=ob.o,d=DEF[u.type],moving=u.path&&u.path.length,fr=moving?(Math.floor(u.walk*(d.cls==='foot'?7:9))%4):0,atk=G.t-u.lastAtk<.2;
-      const spr=getSprite(u.type,u.side,u.d8==null?2:u.d8,fr,u.cargo>0,atk);g.globalAlpha=ob.alpha;g.drawImage(spr,ob.sx-(spr.width>>1),ob.sy+2-spr.feet);g.globalAlpha=1;
-      if(atk&&d.ranged&&G.t-u.lastAtk<.08){const dd=u.d8==null?2:u.d8,ox=[1,1,0,-1,-1,-1,0,1][dd]*12,oy=[0,4,8,4,0,-2,-4,-2][dd];rc(g,ob.sx+ox-2,ob.sy-22+oy,5,3,'#ffe080');rc(g,ob.sx+ox-1,ob.sy-23+oy,3,5,'#fff4c0');}}
+      let spr;const dd=u.d8==null?2:u.d8;
+      if(PX.ready&&PXM.units[u.type]){const c=PXM.units[u.type].cols,ta=G.t-u.lastAtk,dur=Math.min(.6,d.cd*.7);
+        if(ta<dur){const n=c.attack[1];const k=d.ranged?Math.floor(n*.35+ta/dur*n*.65):Math.floor(ta/dur*n);spr=pxUnit(u.type,dd,c.attack[0]+Math.min(n-1,k));}
+        else if(moving)spr=pxUnit(u.type,dd,c.walk[0]+(Math.floor(u.walk*(d.cls==='foot'?14:18))%c.walk[1]));
+        else spr=pxUnit(u.type,dd,0);}
+      else spr=getSprite(u.type,u.side,dd,fr,u.cargo>0,atk);g.globalAlpha=ob.alpha;g.drawImage(spr,ob.sx-(spr.width>>1),ob.sy+2-spr.feet);g.globalAlpha=1;
+      if(atk&&d.ranged&&G.t-u.lastAtk<.08){const dd=u.d8==null?2:u.d8,ox=[1,1,0,-1,-1,-1,0,1][dd]*12,oy=[0,4,8,4,0,-2,-4,-2][dd];const my=PX.ready?-30:-22;rc(g,ob.sx+ox-2,ob.sy+my+oy,5,3,'#ffe080');rc(g,ob.sx+ox-1,ob.sy+my-1+oy,3,5,'#fff4c0');}}
   }
   // efekty
   for(const f of G.fx){
@@ -1879,7 +1906,7 @@ function drawGame(t){
       case 'smoke':g.globalAlpha=(1-p)*.8;pcirc(g,sx,sy-18-Math.round(p*14),2+Math.round(p*3),'#c8c8d0');pcirc(g,sx+3,sy-21-Math.round(p*16),1+Math.round(p*3),'#a8a8b4');g.globalAlpha=1;break;
       case 'spark':rc(g,sx-1,sy-13,3,3,p<.5?'#fff0a0':'#f08030');rc(g,sx+2,sy-15,1,1,'#f0b040');rc(g,sx-3,sy-11,1,1,'#f0b040');break;
       case 'dust':g.globalAlpha=(1-p)*.7;rc(g,sx,sy-Math.round(p*8),3,2,'#c8d4e4');g.globalAlpha=1;break;
-      case 'tracer':{const [x2,y2]=scrW(f.x2,f.y2),ax=sx,ay=sy-18,bx=x2,by=y2-14,n=Math.max(Math.abs(bx-ax),Math.abs(by-ay))||1;for(let k=0;k<=n;k+=3)rc(g,Math.round(ax+(bx-ax)*k/n),Math.round(ay+(by-ay)*k/n),2,1,'#fff0c0');break;}
+      case 'tracer':{const [x2,y2]=scrW(f.x2,f.y2),ax=sx,ay=sy-(PX.ready?28:18),bx=x2,by=y2-(PX.ready?22:14),n=Math.max(Math.abs(bx-ax),Math.abs(by-ay))||1;for(let k=0;k<=n;k+=3)rc(g,Math.round(ax+(bx-ax)*k/n),Math.round(ay+(by-ay)*k/n),2,1,'#fff0c0');break;}
       case 'boom':{const big=!f.small,r=Math.round((big?22:9)*(.3+p)),yy=sy-(big?10:6);g.globalAlpha=1-p*p;pcirc(g,sx,yy,r,'#c04010');pcirc(g,sx,yy-2,Math.round(r*.75),'#e07020');pcirc(g,sx,yy-3,Math.round(r*.45),'#f8d050');if(p<.3)pcirc(g,sx,yy-3,Math.round(r*.25),'#fffbe0');
         if(big)for(let k=0;k<8;k++)rc(g,sx+Math.round(Math.cos(k*.8)*r*1.6*p*1.3),yy+Math.round(Math.sin(k*1.3)*r*p*1.2)-Math.round(p*12),3,3,'#4a4a4a');
         g.globalAlpha=(1-p)*.5;pcirc(g,sx,yy-Math.round(12+p*22),Math.round(r*.8),'#5a5a60');g.globalAlpha=1;break;}
@@ -1893,7 +1920,7 @@ function drawGame(t){
   for(const ob of objs){
     if(ob.k===0){const b=ob.o,[x0,y0,w,h]=ob.img.bbox,top=ob.by+y0;if(G.selB===b){const [l1x,l1y]=scrT(b.tx,b.ty+b.h),[l2x,l2y]=scrT(b.tx+b.w,b.ty);diamondOutline(b.tx,b.ty,b.w,b.h,'#ffffff');hpH(ob.bx+x0+8,top-8,w-16,b.hp/b.maxhp);}
       else if(G.t-b.lastHit<4&&b.hp<b.maxhp*.99&&(b.team===0||vis[b.ty*MW+b.tx]))hpH(ob.bx+x0+8,top-8,w-16,b.hp/b.maxhp);}
-    else if(ob.k===2){const u=ob.o,sel=G.sel.includes(u),hw=DEF[u.type].cls==='foot'?10:18,top=ob.sy-(DEF[u.type].cls==='foot'?36:42);
+    else if(ob.k===2){const u=ob.o,sel=G.sel.includes(u),cl=DEF[u.type].cls,pm=PX.ready&&PXM.units[u.type],hw=cl==='foot'?(PX.ready?12:10):(PX.ready?22:18),top=pm?ob.sy-pm.tall:ob.sy-(cl==='foot'?36:42)-(PX.ready&&cl==='wagon'?6:0);
       if(sel)cornersH(ob.sx-hw,top,hw*2,ob.sy-top+4,'#ffffff');
       if(sel||u.hp<u.maxhp*.98)hpH(ob.sx-hw+2,top-6,hw*2-4,u.hp/u.maxhp);
       if(sel&&u.type==='povoz'){rc(g,ob.sx-14,ob.sy+5,28,3,'#0a0806');rc(g,ob.sx-14,ob.sy+5,Math.round(28*u.cargo/500),3,'#c8d4e4');}
