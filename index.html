@@ -161,6 +161,7 @@ function sfx(k,o={}){
       os.frequency.setValueAtTime(f,now);os.frequency.linearRampToValueAtTime(f*1.4,now+.25);os.frequency.exponentialRampToValueAtTime(f*.5,now+.8);lfo.frequency.value=22;lg.gain.value=f*.08;lfo.connect(lg);lg.connect(os.frequency);
       bp.type='bandpass';bp.frequency.value=1200;bp.Q.value=2;gn.gain.setValueAtTime(.0001,now);gn.gain.exponentialRampToValueAtTime(.22,now+.05);gn.gain.exponentialRampToValueAtTime(.0001,now+.85);
       os.connect(bp);bp.connect(gn);gn.connect(out);os.start(now);lfo.start(now);os.stop(now+.9);lfo.stop(now+.9);longest=.9;break;}
+    case 'collapse':noise(0,2.2,700,1.1,'lowpass',.6,70);tone(38,0,1.6,'sine',.6,24);for(let i=0;i<9;i++)noise(.05+Math.random()*1.4,.06+Math.random()*.08,1800+Math.random()*2500,.3,'bandpass',1.5);for(let i=0;i<5;i++)noise(.4+Math.random()*1.6,.25,400,.25,'lowpass',.8,150);break;
     case 'boom':noise(0,1.1,1600,1.2,'lowpass',.7,120);tone(48,0,.7,'sine',.7,28);for(let i=0;i<6;i++)noise(.1+Math.random()*.6,.05,2500,.25,'highpass');break;
     case 'trap':noise(0,.3,600,.6,'lowpass');tone(90,0,.2,'square',.12);noise(.05,.12,2500,.2,'highpass');break;
     case 'sel':tone(880,0,.04,'square',.05);break;
@@ -1591,7 +1592,8 @@ function update(dt){
   G.sel=G.sel.filter(u=>!u.dead);
   for(const b of G.blds)if(b.hp<=0&&!b.dead){b.dead=true;G.stats.lost[b.team]++;G.stats.killed[1-b.team]++;
     for(let y=b.ty;y<b.ty+b.h;y++)for(let x=b.tx;x<b.tx+b.w;x++){bOcc[y*MW+x]=null;G.rubble.add(y*MW+x);slab[y*MW+x]=0;dirtyTile(y*MW+x);}
-    G.fx.push({k:'boom',x:b.cx,y:b.cy,life:1,t:0});sfxAt('boom',{x:b.cx,y:b.cy,team:b.team});
+    G.fx.push({k:'boom',x:b.cx,y:b.cy,life:.8,t:0,small:true});G.fx.push({k:'ruin',type:b.type,side:b.side,tx:b.tx,ty:b.ty,w:b.w,h:b.h,x:b.cx,y:b.cy,life:13,t:0});
+    sfxAt('boom',{x:b.cx,y:b.cy,team:b.team});sfxAt('collapse',{x:b.cx,y:b.cy,team:b.team});
     if(b.team===0)msg(bname(b.type,G.side)+' zničena!','#ff7060');else msg('Nepřátelská budova padla!','#90e070');}
   G.blds=G.blds.filter(b=>!b.dead);if(G.selB&&G.selB.dead)G.selB=null;
   if(G.ondrasBack&&G.t>=G.ondrasBack){const y=yardOf(0);if(y){const u=spawnUnitFrom('ondras',0,y);if(u){G.ondrasBack=null;msg('Ondráš se vrátil do boje!','#90e070');sfx('done');}}}
@@ -1911,6 +1913,7 @@ function drawGame(t){
     occupied.add(i);objs.push({d:(u.x+u.y)/TS,k:2,o:u,sx,sy,alpha});}
   for(const tr of TREES){const [sx,sy]=scrT(tr.x,tr.y);if(sx<-40||sx>VWh+40||sy<VYh-10||sy>VYh+VHh+60)continue;if(!explored[tr.i])continue;objs.push({d:tr.x+tr.y,k:1,o:tr,sx,sy});}
   for(const f of G.fx)if(f.k==='corpse'&&(vis[tileXY(f.x,f.y)]||f.t<1)){const [sx,sy]=scrW(f.x,f.y);objs.push({d:(f.x+f.y)/TS-.3,k:3,o:f,sx,sy});}
+  for(const f of G.fx)if(f.k==='ruin'&&(explored[f.ty*MW+f.tx]||explored[(f.ty+f.h-1)*MW+f.tx+f.w-1])){objs.push({d:f.tx+f.ty+f.w+f.h-1.2,k:4,o:f});}
   objs.sort((a,b)=>a.d-b.d);
   for(const ob of objs){
     if(ob.k===0){const b=ob.o,p=b.built==null?1:b.built;g.globalAlpha=.34*p;g.drawImage(ob.img.shadow,ob.bx,ob.by);g.globalAlpha=1;}
@@ -1921,6 +1924,7 @@ function drawGame(t){
   for(const ob of objs){
     if(ob.k===0)drawBuildingIso(ob.o,ob.bx,ob.by,ob.img,t);
     else if(ob.k===1){const tr=ob.o;if(occupied.has(tr.i))g.globalAlpha=.5;g.drawImage(tr.img,ob.sx-(tr.img.width>>1),ob.sy-tr.img.feet+3);g.globalAlpha=1;}
+    else if(ob.k===4)drawRuin(ob.o,t);
     else if(ob.k===3){const f=ob.o,c=PXM.units[f.type].cols,an=(f.cut&&c.dcut)?c.dcut:c.dshot,spr=pxUnit(f.type,f.d8,an[0]+Math.min(an[1]-1,Math.floor(f.t/.1)));g.globalAlpha=f.t>f.life-3?(f.life-f.t)/3:1;g.drawImage(spr,ob.sx-(spr.width>>1),ob.sy+2-spr.feet);g.globalAlpha=1;}
     else{const u=ob.o,d=DEF[u.type],moving=u.path&&u.path.length,fr=moving?(Math.floor(u.walk*(d.cls==='foot'?7:9))%4):0,atk=G.t-u.lastAtk<.2;
       let spr;const dd=u.d8==null?2:u.d8;
@@ -1980,6 +1984,46 @@ function drawGame(t){
   else if(UI.hover&&UI.hover.tip){rc(g,2,H-12,236,10,'rgba(0,0,0,.6)');txt(UI.hover.tip,6,H-12,8,'#f0e4c8');}
   drawTopBar(t);drawPanel(t);
 }
+// zřícení budovy: rozlomí se, sesype do oblaku prachu a zůstane hromada trosek, která po ~10 s zmizí
+function ruinHeap(type,side,w,h){const img=getBImg(type,side),key=type+side;if(img.heap)return img.heap;
+  const body=img.body,bd=body.getContext('2d').getImageData(0,0,body.width,body.height).data,cols=[];
+  for(let k=0;k<4000&&cols.length<160;k++){const X=(Math.random()*body.width)|0,Y=(Math.random()*img.baseY)|0,q=(Y*body.width+X)*4;if(bd[q+3]>200&&!pxIsGreen(bd[q],bd[q+1],bd[q+2]))cols.push([bd[q],bd[q+1],bd[q+2]]);}
+  if(!cols.length)cols.push([110,100,90]);
+  const W=(w+h)*ITW+24,H=(w+h)*ITH+80,c=mk(W,H),x=c.getContext('2d'),NX=h*ITW+12,NY=70,R=mulberry(type.length*77+(side==='z'?3:9));
+  const L=(u,v)=>[NX+(u-v)*ITW,NY+(u+v)*ITH];
+  // spálená zem
+  x.fillStyle='rgba(20,14,10,.55)';x.beginPath();[[0,0],[w,0],[w,h],[0,h]].forEach(([u,v],q)=>{const [a,b2]=L(u,v);q?x.lineTo(a,b2):x.moveTo(a,b2);});x.closePath();x.fill();
+  // hromada: částice a úlomky ze skutečné budovy, řazené odzadu dopředu, výška podle vzdálenosti od středu
+  const peak=Math.max(18,Math.min(48,(img.baseY-img.bbox[1])*.33)),P=[];
+  for(let k=0;k<1700;k++){const u=.05+R()*(w-.1),v=.05+R()*(h-.1),du=(u-w/2)/(w/2),dv=(v-h/2)/(h/2),r=Math.min(1,Math.hypot(du,dv));const hh=(1-r*r)*peak*(.55+R()*.5);P.push([u,v,hh,0]);}
+  for(let k=0;k<34;k++){const u=.15+R()*(w-.3),v=.15+R()*(h-.3),du=(u-w/2)/(w/2),dv=(v-h/2)/(h/2),r=Math.min(1,Math.hypot(du,dv));P.push([u,v,(1-r*r)*peak*(.5+R()*.5),1]);}
+  P.sort((a,b)=>(a[0]+a[1])-(b[0]+b[1]));
+  for(const [u,v,hh,ch] of P){const [a,b2]=L(u,v);
+    if(ch){let sxx=0,syy=0,ok=false;const cw=7+(R()*9|0),chh=5+(R()*7|0);for(let q=0;q<40&&!ok;q++){sxx=(R()*(body.width-cw))|0;syy=(img.bbox[1]+R()*(img.baseY-img.bbox[1]-chh-20))|0;const qq=((syy+chh/2|0)*body.width+(sxx+cw/2|0))*4;ok=bd[qq+3]>200&&!pxIsGreen(bd[qq],bd[qq+1],bd[qq+2]);}
+      if(ok){x.save();x.translate(Math.round(a),Math.round(b2-hh));x.rotate((R()-.5)*.9);x.drawImage(body,sxx,syy,cw,chh,-cw/2,-chh/2,cw,chh);x.fillStyle='rgba(20,14,10,.25)';x.fillRect(-cw/2,-chh/2,cw,chh);x.restore();}continue;}
+    const c0=cols[(R()*cols.length)|0],cc=[c0[0]*.5+118*.5,c0[1]*.5+106*.5,c0[2]*.5+92*.5],l=.55+.5*(hh/peak)+(R()-.5)*.12,sz=R()<.25?3:2;
+    x.fillStyle=`rgb(${Math.min(255,cc[0]*l)|0},${Math.min(255,cc[1]*l)|0},${Math.min(255,cc[2]*l)|0})`;x.fillRect(Math.round(a),Math.round(b2-hh),sz,sz);
+    if(R()<.02){x.fillStyle='#2a1a10';const len=6+(R()*12|0),dx=R()<.5?1:-1,sl=(R()-.5)*1.2;for(let q=0;q<len;q++)x.fillRect(Math.round(a+q*dx),Math.round(b2-hh+q*sl),2,1);x.fillStyle='#6a4a30';x.fillRect(Math.round(a),Math.round(b2-hh-1),2,1);}}
+  outlineC(c);
+  c.org=[NX,NY];img.heap=c;return c;}
+function drawRuin(f,t){
+  const img=getBImg(f.type,f.side),[sx,sy]=scrT(f.tx,f.ty),bx=sx-img.org[0],by=sy-img.org[1],base=img.baseY,[x0,y0,ww,hh]=img.bbox;
+  const heap=ruinHeap(f.type,f.side,f.w,f.h),fade=f.t>f.life-1.2?Math.max(0,(f.life-f.t)/1.2):1;
+  const e=clamp((f.t-.1)/1.5,0,1),ee=e*e;
+  // hromada trosek roste během pádu
+  g.globalAlpha=fade*Math.min(1,.25+e);g.save();const hv=Math.min(1,.2+e*1.1);g.translate(sx-heap.org[0],sy-heap.org[1]+(1-hv)*12);g.drawImage(heap,0,0);g.restore();g.globalAlpha=1;
+  if(e<1){const src=img.dmg||img,mid=x0+ww/2,cutY=by+base-(f.w+f.h)*ITH*.6,H=base-y0,sink=ee*H*.85;
+    for(const side of [-1,1]){g.save();g.beginPath();g.rect(bx-80,by-200,img.width+160,cutY-(by-200));g.clip();
+      const px=bx+mid,py=by+base;g.translate(px+side*ee*6,py+sink);g.rotate(side*ee*.32);g.translate(-px,-py);
+      g.beginPath();if(side<0)g.rect(bx,by,mid+((f.tx*7+f.ty)%5)-2,base);else g.rect(bx+mid+((f.tx*7+f.ty)%5)-2,by,img.width-mid,base);g.clip();
+      g.drawImage(src,bx,by);g.restore();}}
+  // prach a kouř
+  const cx=sx+(f.w-f.h)*ITW/2,cy=sy+(f.w+f.h)*ITH/2;
+  if(f.t<3.2){const n=14;for(let k=0;k<n;k++){const a=hash2(k,f.tx)*Math.PI*2,sp=(.4+hash2(f.ty,k)*.6),r=(f.w+f.h)*ITW*.45*(.3+Math.min(1,f.t/1.2)*sp),al=Math.max(0,1-f.t/3.2)*.9;
+      g.globalAlpha=al;pcirc(g,Math.round(cx+Math.cos(a)*r),Math.round(cy+Math.sin(a)*r*.5-8-f.t*6),Math.round(8+f.t*9*sp),k%3?'#b0a89a':'#857c70');}g.globalAlpha=1;}
+  for(let k=0;k<4;k++){const ph=(t*.25+k/4)%1;g.globalAlpha=(1-ph)*.45*fade*Math.max(.25,1-f.t/10);pcirc(g,Math.round(cx-14+k*9+Math.sin(ph*5+k)*4),Math.round(cy-6-ph*34),2+Math.round(ph*6),'#55524e');}g.globalAlpha=1;
+  if(f.t<5){for(let k=0;k<3;k++){const ph=(t*1.7+k*.37)%1;if(hash2(k,f.tx+Math.floor(t))<.6){g.globalAlpha=(1-f.t/5);rc(g,Math.round(cx-18+k*16+ph*3),Math.round(cy-4-ph*6),2,2,ph<.5?'#f0a030':'#c04010');}}g.globalAlpha=1;}
+}
 function diamondFill(tx,ty,col,a){const [cx,cy]=scrT(tx+.5,ty+.5);g.globalAlpha=a;g.fillStyle=col;for(let r=-15;r<=15;r++){const w=Math.round(32*(1-Math.abs(r)/16));g.fillRect(cx-w,cy+r,w*2,1);}g.globalAlpha=1;}
 function diamondOutline(tx,ty,w,h,col){const pts=[scrT(tx,ty),scrT(tx+w,ty),scrT(tx+w,ty+h),scrT(tx,ty+h)];g.fillStyle=col;
   for(let k=0;k<4;k++){const [ax,ay]=pts[k],[bx,by]=pts[(k+1)%4],n=Math.max(Math.abs(bx-ax),1);for(let s=0;s<=n;s+=1)if((s>>2)%2===0)g.fillRect(Math.round(ax+(bx-ax)*s/n),Math.round(ay+(by-ay)*s/n),2,1);}}
@@ -2014,21 +2058,39 @@ function flame(x,y,t,s){
 // minimapa jako kosočtverec (jako v AoE)
 const MMK=.76,MMCX=()=>240+40,MMY=15;
 function mmToTile(lx,ly){const u=(lx-MMCX())/MMK+(MW-MH)/2,w=(ly-MMY)/(MMK/2);return [(w+u)/2,(w-u)/2];}
+// minimapa: zmenšený skutečný terén, stromy, budovy, jednotky a měkká mlha; kreslí se v plném rozlišení obrazovky
+const MMC=mk(8,8);let MMB=null,MMF=null;
 function drawMinimapIso(radar){
   const X=240;
   if(!radar)return false;
-  if(!G.mm)G.mm=mk(MW,MH);
-  G.mmT-=1/60;if(G.mmT<=0){G.mmT=.5;const mx=G.mm.getContext('2d');const id=mx.createImageData(MW,MH);
-    const col={0:[45,90,39],1:[22,50,26],2:[90,94,102],3:[140,146,156],4:[138,106,58],5:[40,74,122],6:[180,196,220],7:[70,100,140]};
-    for(let i=0;i<MW*MH;i++){const c=explored[i]?col[ter[i]]:[0,0,0];const k=i*4;id.data[k]=c[0];id.data[k+1]=c[1];id.data[k+2]=c[2];id.data[k+3]=255;}
-    const put=(i,c)=>{const k=i*4;id.data[k]=c[0];id.data[k+1]=c[1];id.data[k+2]=c[2];};const tc=s=>s==='z'?[224,64,64]:[96,140,240];
-    for(const b of G.blds)if(explored[b.ty*MW+b.tx])for(let y=b.ty;y<b.ty+b.h;y++)for(let x=b.tx;x<b.tx+b.w;x++)put(y*MW+x,tc(b.side));
-    for(const u of G.units){const i=tidx(u);if(u.team===0||(vis[i]&&!isHidden(u)))put(i,u.team===0?[255,255,255]:tc(u.side));}
-    mx.putImageData(id,0,0);}
-  g.save();g.setTransform(HR*MMK,HR*MMK/2,-HR*MMK,HR*MMK/2,HR*(MMCX()-MMK*(MW-MH)/2),HR*MMY);g.imageSmoothingEnabled=false;g.drawImage(G.mm,0,0);g.restore();
-  // výřez kamery
-  const corners=[[0,0],[VWh,0],[VWh,VHh],[0,VHh]].map(([hx,hy])=>{const [tx,ty]=unIsoP(hx+G.cam.x,hy+G.cam.y);return [MMCX()+(tx-ty-(MW-MH)/2)*MMK,MMY+(tx+ty)*MMK/2];});
-  g.fillStyle='#fff';for(let k=0;k<4;k++){const [ax,ay]=corners[k],[bx,by]=corners[(k+1)%4],n=Math.max(Math.abs(bx-ax),Math.abs(by-ay))*2||1;for(let s=0;s<=n;s++)g.fillRect(ax+(bx-ax)*s/n,ay+(by-ay)*s/n,.5,.5);}
+  const k=MMK/ITW,W=Math.round(MAPW*k*4),H=Math.round(MAPH*k*4),s=W/MAPW;
+  if(MMC.width!==W||MMC.height!==H){MMC.width=W;MMC.height=H;MMB=null;}
+  // podklad: terén + stromy (obnovuje se jednou za pár vteřin, ložiska se mění)
+  if(!TERRQ&&(!MMB||G.t-MMB.t>6)){if(!MMB){MMB=mk(W,H);}const bx=MMB.getContext('2d');bx.clearRect(0,0,W,H);bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';
+    bx.drawImage(TERR,0,0,MAPW,MAPH,0,0,W,H);
+    for(const tr of TREES){const [ix,iy]=isoP(tr.x,tr.y);const x=Math.round(ix*s),y=Math.round(iy*s);bx.fillStyle='#16301a';bx.fillRect(x-1,y-2,2,2);bx.fillStyle='#2e5a2a';bx.fillRect(x-1,y-2,1,1);}
+    MMB.t=G.t;}
+  G.mmT-=1/60;if(G.mmT<=0||!MMF){G.mmT=.25;
+    const x=MMC.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);if(MMB)x.drawImage(MMB,0,0);
+    // budovy: malé obrázky + obrys v barvě strany
+    const tc=sd=>sd==='z'?'#e04040':'#6090f0';
+    for(const b of G.blds){if(!explored[b.ty*MW+b.tx])continue;const img=getBImg(b.type,b.side),[ix,iy]=isoP(b.tx,b.ty);
+      x.imageSmoothingEnabled=true;x.drawImage(img.body,(ix-img.org[0])*s,(iy-img.org[1])*s,img.width*s,img.height*s);
+      const p=[isoP(b.tx,b.ty),isoP(b.tx+b.w,b.ty),isoP(b.tx+b.w,b.ty+b.h),isoP(b.tx,b.ty+b.h)];x.strokeStyle=tc(b.side);x.lineWidth=1;x.beginPath();p.forEach(([a,c],q)=>q?x.lineTo(a*s,c*s):x.moveTo(a*s,c*s));x.closePath();x.stroke();}
+    // mlha: mřížka MW×MH roztažená do kosočtverce s vyhlazením = měkké okraje
+    if(!MMF)MMF=mk(MW,MH);const fx=MMF.getContext('2d'),id=fx.createImageData(MW,MH);
+    for(let i=0;i<MW*MH;i++)id.data[i*4+3]=explored[i]?(vis[i]?0:120):255;fx.putImageData(id,0,0);
+    x.save();x.setTransform(ITW*s,ITH*s,-ITW*s,ITH*s,IOX*s,IOY*s);x.imageSmoothingEnabled=true;x.drawImage(MMF,0,0);x.restore();
+    // jednotky
+    for(const u of G.units){const i=tidx(u);if(!(u.team===0||(vis[i]&&!isHidden(u))))continue;const [ix,iy]=wIso(u.x,u.y),px=Math.round(ix*s),py=Math.round(iy*s);
+      x.fillStyle='#000';x.fillRect(px-2,py-2,4,4);x.fillStyle=u.team===0?(G.side==='z'?'#ff7070':'#90b8ff'):tc(u.side);if(u.team===0)x.fillStyle='#ffffff';x.fillRect(px-1,py-1,2,2);
+      if(u.team!==0){x.fillStyle=tc(u.side);x.fillRect(px-1,py-1,2,2);}}
+    MMF.done=true;}
+  // výřez kamery přímo do minimapy
+  const x=MMC.getContext('2d');if(!MMC.snap||MMC.snap.width!==W){MMC.snap=mk(W,H);}
+  const sx=MMC.snap.getContext('2d');sx.clearRect(0,0,W,H);sx.drawImage(MMC,0,0);
+  sx.strokeStyle='#ffffff';sx.lineWidth=1.2;sx.strokeRect(G.cam.x*s+.5,G.cam.y*s+.5,VWh*s,VHh*s);
+  G.mmDraw={img:MMC.snap,x:MMCX()-IOX*k-(MW-MH)/2*MMK,y:MMY-IOY*k,w:MAPW*k,h:MAPH*k};
   UI.btns.push({x:X+6,y:4,w:68,h:56,fn:p=>{const [tx,ty]=mmToTile(p.x,p.y);centerCamTile(tx,ty);}});
   return true;
 }
@@ -2177,7 +2239,9 @@ function frame(now){
   if(scene==='game'&&G&&G.worldDrawn){const per=R/2/ZM;hx.imageSmoothingEnabled=Math.abs(per-Math.round(per))>.05&&per<3;hx.imageSmoothingQuality='high';
     hx.fillStyle='#000';hx.fillRect(0,0,cv.width,cv.height);
     hx.drawImage(WC,0,VYh,VWh,VHh,0,Math.round(VY*R),Math.round(VW*R),Math.round(VH*R));G.worldDrawn=false;}
-  hx.imageSmoothingEnabled=false;hx.drawImage(lo,0,0,cv.width,cv.height);flushTexts();
+  hx.imageSmoothingEnabled=false;hx.drawImage(lo,0,0,cv.width,cv.height);
+  if(scene==='game'&&G&&G.mmDraw){const m=G.mmDraw;hx.save();hx.beginPath();hx.rect(246*R,4*R,68*R,56*R);hx.clip();hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality='high';hx.drawImage(m.img,m.x*R,m.y*R,m.w*R,m.h*R);hx.restore();G.mmDraw=null;}
+  flushTexts();
   requestAnimationFrame(frame);
 }
 initGfx();genTitle();
