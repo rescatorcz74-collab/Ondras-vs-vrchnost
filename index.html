@@ -98,6 +98,20 @@ function toggleMusic(){music.on=!music.on;if(!music.el)return;if(music.on)music.
 // ---------- Zvukové efekty (syntéza, prostorový zvuk, ozvěna hor) ----------
 let AC=null,NOISE=null,SFXG=null,REV=null,sfxOn=true,sfxVol=loadPref('svol',.8),voices=0;const lastSfx={};
 function setSfxVol(v){sfxVol=Math.round(clamp(v,0,1)*100)/100;if(SFXG)SFXG.gain.value=sfxVol;savePref('svol',sfxVol);}
+// ---------- Nahrané zvuky (ElevenLabs), střídají se varianty ----------
+const SMPDEF={rifle:['01a','01b','01c'],musket:['02a','02b','02c'],pistol:['03a','03b','03c'],axe:['04a','04b'],thrust:['05'],saber:['06'],whiz:['07a','07b'],
+  die_z:[['08a','08b','08c'],['09'],['10a','10b','10c']],die_k:[['11'],['12'],['13']],
+  b_cave:['14'],b_bell:['15'],b_fire:['16'],b_mill:['17'],b_smith:['18'],b_coins:['19'],b_horn:['20'],b_drum:['21'],b_stable:['22'],b_tower:['23'],b_anvil:['24'],
+  collapse:['25a','25b','25c'],build:['26a','26b'],horse_sel:['27a','27b'],wagon:['28a','28b'],trap:['29'],ok:['30'],alert:['31']};
+const SMPG={"01a":1.0,"01b":1.0,"01c":1.0,"02a":0.89,"02b":1.0,"02c":0.97,"03a":1.0,"03b":0.94,"03c":0.91,"04a":1.0,"04b":1.0,"05":0.91,"06":0.69,"07a":1.0,"07b":1.0,"08a":0.53,"08b":0.58,"08c":0.53,"09":1.0,"10a":1.0,"10b":1.0,"10c":1.0,"11":0.48,"12":0.75,"13":1.0,"14":1.0,"15":0.56,"16":1.0,"17":0.67,"18":0.58,"19":0.99,"20":0.31,"21":0.58,"22":0.56,"23":0.44,"24":1.0,"25a":1.0,"25b":0.93,"25c":0.8,"26a":1.0,"26b":1.0,"27a":0.75,"27b":0.58,"28a":0.83,"28b":1.0,"29":1.0,"30":1.0,"31":0.42};
+const SMPK={rifle:.9,musket:1,pistol:.8,axe:.8,thrust:.8,saber:.8,whiz:.55,die_z:.75,die_k:.75,collapse:.9,build:.55,horse_sel:.6,wagon:.6,trap:.8,ok:.5,alert:.8};
+const SMPJ={rifle:.05,musket:.05,pistol:.06,axe:.07,thrust:.07,saber:.06,whiz:.08,die_z:.06,die_k:.06,collapse:.04,trap:.05};
+const SMPFB={thrust:'blade',saber:'blade',die_z:'die',die_k:'die',b_stable:'horse',b_tower:'b_horn',build:'hammer',horse_sel:'sel',wagon:'sel'};
+const SBUF={},SLAST={};
+function loadSamples(){const ids=new Set();for(const k in SMPDEF)for(const e of SMPDEF[k])(Array.isArray(e)?e:[e]).forEach(i=>ids.add(i));
+  for(const id of ids)fetch('sfx/'+id+'.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>AC.decodeAudioData(b)).then(buf=>{SBUF[id]=buf;}).catch(()=>{});}
+function pickSmp(k){let d=SMPDEF[k];if(!d)return null;if(Array.isArray(d[0]))d=d[Math.random()*d.length|0];
+  const av=d.filter(i=>SBUF[i]);if(!av.length)return null;let c=av.filter(i=>i!==SLAST[k]);if(!c.length)c=av;const id=c[Math.random()*c.length|0];SLAST[k]=id;return id;}
 function initAudio(){
   if(AC){if(AC.state==='suspended')AC.resume();return;}
   try{AC=new (window.AudioContext||window.webkitAudioContext)();
@@ -108,6 +122,7 @@ function initAudio(){
     const il=Math.floor(AC.sampleRate*1.8),ir=AC.createBuffer(2,il,AC.sampleRate);
     for(let ch=0;ch<2;ch++){const b=ir.getChannelData(ch);for(let i=0;i<il;i++){const tt=i/AC.sampleRate;b[i]=(Math.random()*2-1)*Math.pow(1-i/il,2.6)*(tt<.02?0:1)+(Math.abs(tt-.32)<.01?(Math.random()-.5)*.6:0);}}
     REV=AC.createConvolver();REV.buffer=ir;const rg=AC.createGain();rg.gain.value=.32;REV.connect(rg);rg.connect(SFXG);
+    loadSamples();
   }catch(e){AC=null;}
 }
 function sfx(k,o={}){
@@ -119,6 +134,13 @@ function sfx(k,o={}){
   if(lastSfx[k]&&AC.currentTime-lastSfx[k]<gap)return;lastSfx[k]=AC.currentTime;
   if(voices>(GUN?22:16)&&!['sel','ok','done','alert','err','click','type'].includes(k))return;
   const UIS=['sel','ok','done','alert','err','click','type'];const vol=o.vol==null?1:o.vol,pan=o.pan||0,wet=o.wet==null?(UIS.includes(k)?0:1):o.wet;
+  if(SMPDEF[k]){const id=pickSmp(k);
+    if(id){const src=AC.createBufferSource();src.buffer=SBUF[id];const j=SMPJ[k]||.015;src.playbackRate.value=1+(Math.random()*2-1)*j;
+      const gn=AC.createGain();gn.gain.value=vol*(SMPK[k]||.7)*(SMPG[id]||1)*(.9+Math.random()*.2);src.connect(gn);let nd=gn;
+      if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=clamp(pan,-1,1);gn.connect(p);nd=p;}nd.connect(SFXG);
+      if(wet>0&&REV&&!UIS.includes(k)){const wg=AC.createGain();wg.gain.value=wet*.25;nd.connect(wg);wg.connect(REV);}
+      voices++;src.start(now);src.onended=()=>{voices--;};return;}
+    if(SMPFB[k])return sfx(SMPFB[k],o);}
   const out=AC.createGain();out.gain.value=vol;
   let node=out;if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=clamp(pan,-1,1);out.connect(p);node=p;}
   node.connect(SFXG);if(wet>0&&REV){const wg=AC.createGain();wg.gain.value=wet;node.connect(wg);wg.connect(REV);}
@@ -1445,12 +1467,12 @@ function fire(u,t){
   const tx=isB(t)?clamp(u.x,t.tx*16+2,t.tx*16+t.w*16-2):t.x,ty=isB(t)?clamp(u.y,t.ty*16+2,t.ty*16+t.h*16-2):t.y;
   {const dd=dir8(tx-u.x,ty-u.y);if(dd!=null)u.d8=dd;}
   if(d.ranged){G.fx.push({k:'tracer',x:u.x,y:u.y,x2:tx,y2:ty,life:.09,t:0});G.fx.push({k:'smoke',x:u.x,y:u.y,life:.7,t:0});const gk=u.type==='zved'?'pistol':u.type==='pytlak'?'rifle':'musket';sfxAt(gk,u,{reload:Math.random()<.5});if(!isB(t)&&Math.random()<.3)sfxAt('whiz',t,{delay:.12});}
-  else{sfxAt(isB(t)?'thud':(u.type==='drab'||u.type==='kyrys'?'blade':'axe'),u);if(!isB(t)&&Math.random()<.3)sfxAt('blade',t);}
+  else{sfxAt(isB(t)?'thud':(u.type==='drab'?'thrust':u.type==='kyrys'?'saber':'axe'),u);if(!isB(t)&&Math.random()<.3)sfxAt('blade',t);}
   G.fx.push({k:'spark',x:tx,y:ty,life:.18,t:0});
   damage(t,dmg,u);
 }
 function stab(u,t){u.bcool=1.0*(.9+Math.random()*.2);u.lastAtk=G.t;{const dd=dir8(t.x-u.x,t.y-u.y);if(dd!=null)u.d8=dd;}
-  sfxAt('blade',u);G.fx.push({k:'spark',x:t.x,y:t.y,life:.18,t:0});damage(t,10*(.85+Math.random()*.3),u);}
+  sfxAt('thrust',u);G.fx.push({k:'spark',x:t.x,y:t.y,life:.18,t:0});damage(t,10*(.85+Math.random()*.3),u);}
 function sfxAt(k,e,o={}){if(!G||!(e.team===0||vis[tidx(e)]))return;const [ix,iy]=wIso(e.x,e.y),sx=ix-G.cam.x,sy=iy-G.cam.y,on=sx>-48&&sx<VW*HZ+48&&sy>-48&&sy<VH*HZ+48;sfx(k,{...o,pan:clamp((sx-VW*HZ/2)/(VW*HZ/2),-1,1)*.8,vol:on?1:.35});}
 function damage(t,dmg,src){
   if(!isB(t)){const d=DEF[t.type];if(d.formation&&G.formation[t.team]&&G.units.some(o=>o!==t&&o.team===t.team&&o.type==='drab'&&Math.abs(o.x-t.x)<22&&Math.abs(o.y-t.y)<22))dmg*=.75;}
@@ -1629,7 +1651,7 @@ function placeBuilding(type,tx,ty){
   if(!canPlace(type,tx,ty,0)){msg('Tady stavět nelze – jen na skále u vlastních budov a místo před tavírnou musí zůstat volné.','#ff7060');sfx('err');return false;}
   const d=BDEF[type];yard.ready=null;G.placing=null;
   if(d.slab){for(const i of slabTiles(tx,ty,d,0)){slab[i]=G.side==='z'?1:2;dirtyTile(i);}sfx('ok');return true;}
-  const b=makeBld(type,0,tx,ty,false);sfx('ok');
+  const b=makeBld(type,0,tx,ty,false);sfx('build');
   if(b.slabFrac<1)msg('Stavba bez povalů vlhne a ztrácí výdrž.','#e0c060');
   if(type==='refinery'){spawnUnitFrom('povoz',0,b);}
   const p=power(0);if(p.d>p.s&&G.t-G.powT>20){G.powT=G.t;msg('Nedostatek energie! Výroba se zpomalí.','#ff7060');}
@@ -1716,13 +1738,13 @@ function update(dt){
     if(b.repair&&b.team!==0){if(b.hp>=b.maxhp||G.cr[b.team]<1){b.repair=false;}else{b.hp=Math.min(b.maxhp,b.hp+14*dt);G.cr[b.team]-=7*dt;}}
     else if(b.repair){if(b.hp>=b.maxhp){b.hp=b.maxhp;b.repair=false;b.noCash=false;if(b.team===0){msg(bname(b.type,b.side)+' je opravena.','#90e070');sfx('done');}}
       else{const add=Math.min(b.maxhp-b.hp,b.maxhp*.02*dt),price=add*repairRate(b);if(G.cr[b.team]>=price){b.hp+=add;G.cr[b.team]-=price;b.noCash=false;
-        if(b.team===0&&b.built>=1){b.hamT=(b.hamT||0)-dt;if(b.hamT<=0){b.hamT=.55;sfxAt('hammer',{x:b.cx,y:b.cy,team:0});}}}else b.noCash=true;}}
+        if(b.team===0&&b.built>=1){b.hamT=(b.hamT||0)-dt;if(b.hamT<=0){const sm=SBUF['26a']||SBUF['26b'];b.hamT=sm?2.6:.55;sfxAt(sm?'build':'hammer',{x:b.cx,y:b.cy,team:0});}}}else b.noCash=true;}}
   }
   for(const f of G.fx)f.t+=dt;G.fx=G.fx.filter(f=>f.t<f.life);
   // ztráty
   for(const u of G.units)if(u.hp<=0&&!u.dead){u.dead=true;G.stats.lost[u.team]++;G.stats.killed[1-u.team]++;
     G.fx.push(DEF[u.type].cls==='foot'?{k:'blood',x:u.x,y:u.y,life:6,t:0}:{k:'boom',x:u.x,y:u.y,life:.6,t:0,small:true});
-    {const cl=DEF[u.type].cls;sfxAt(cl==='foot'?'die':cl==='horse'?'horse':'boom',u);}
+    {const cl=DEF[u.type].cls;sfxAt(cl==='foot'?(u.side==='z'?'die_z':'die_k'):cl==='horse'?'horse':'boom',u);}
     if(PX.ready&&PXM.units[u.type])G.fx.push({k:'corpse',type:u.type,x:u.x,y:u.y,d8:u.d8==null?2:u.d8,cut:!u.lastRanged,life:22,t:0});
     if(u.type==='ondras'){if(u.team===1)msg(G.side==='k'?'Ondráš je v okovech!':'Ondráš je v okovech!','#90e070');else{G.ondrasBack=G.t+45;msg('Ondráš je raněn – chlapi ho odnesli do sluje. Vrátí se za 45 s.','#e0c060');}}
     else if(u.team===0&&u.type==='povoz')msg('Ztratili jsme těžební povoz!','#ff7060');}
@@ -1875,7 +1897,7 @@ function worldClick(p,shift){
     if(G.lastClick.id===u.id&&now-G.lastClick.t<350){G.sel=G.units.filter(o=>{if(o.team!==0||o.type!==u.type)return false;const [sx,sy]=scrW(o.x,o.y);return sx>=0&&sx<VW*HZ&&sy>=VY*HZ&&sy<H*HZ;});}
     else if(shift){if(G.sel.includes(u))G.sel=G.sel.filter(o=>o!==u);else G.sel.push(u);}
     else G.sel=[u];
-    G.lastClick={t:now,id:u.id};G.selB=null;sfx('sel');return;
+    G.lastClick={t:now,id:u.id};G.selB=null;sfx(u.type==='povoz'?'wagon':DEF[u.type].cls==='horse'?'horse_sel':'sel');return;
   }
   const b=bldAtScreen(hx,hy,b=>b.team===0||vis[b.ty*MW+b.tx]||vis[(b.ty+b.h-1)*MW+b.tx+b.w-1]);
   const touch=ptr.type==='touch';
@@ -1884,7 +1906,7 @@ function worldClick(p,shift){
   G.sel=[];G.selB=null;
 }
 // zvuk, který budovu charakterizuje
-function bldSound(b){const k={yard_z:'b_cave',yard_k:'b_bell',power_z:'b_fire',power_k:'b_mill',refinery_z:'b_smith',refinery_k:'b_coins',barracks_z:'b_horn',barracks_k:'b_drum',stable_z:'horse',stable_k:'horse',outpost_z:'b_horn',outpost_k:'b_bell',smith_z:'b_anvil',smith_k:'b_anvil'}[b.type+'_'+b.side];sfx(k||'sel');}
+function bldSound(b){const k={yard_z:'b_cave',yard_k:'b_bell',power_z:'b_fire',power_k:'b_mill',refinery_z:'b_smith',refinery_k:'b_coins',barracks_z:'b_horn',barracks_k:'b_drum',stable_z:'b_stable',stable_k:'b_stable',outpost_z:'b_tower',outpost_k:'b_tower',smith_z:'b_anvil',smith_k:'b_anvil'}[b.type+'_'+b.side];sfx(k||'sel');}
 function boxSelect(x0,y0,x1,y1,shift){
   const ax=Math.min(x0,x1)*HZ,bx=Math.max(x0,x1)*HZ,ay=Math.min(y0,y1)*HZ,by=Math.max(y0,y1)*HZ;
   let s=G.units.filter(u=>{if(u.team!==0)return false;const [sx,sy]=scrW(u.x,u.y);return sx>=ax&&sx<=bx&&sy-12>=ay-8&&sy-12<=by;});
@@ -2455,6 +2477,7 @@ function drawMenu(){
   txt('Zvuky',107,102,9,'#f0e4c8');btn(150,100,14,14,'−',()=>{setSfxVol(sfxVol-.1);sfx('click');});txt(Math.round(sfxVol*100)+' %',182,102,9,'#f0d070','center');btn(201,100,14,14,'+',()=>{setSfxVol(sfxVol+.1);sfx('musket');});
   btn(105,118,110,14,'Rychlost: '+G.speed+'×',()=>{G.speed=G.speed===1?1.5:G.speed===1.5?2:1;});
   btn(105,136,110,14,'Vzdát a odejít',()=>{UI.menu=false;scene='title';G=null;if(music.el)music.el.pause();music.list=[];});
+  txt('Zvuky: ElevenLabs',160,152,6,'#a89a80','center');
 }
 
 // =====================================================================
