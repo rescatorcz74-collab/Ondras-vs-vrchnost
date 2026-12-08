@@ -1846,18 +1846,30 @@ function genTitle(){
   rc(x,62,H-22,4,2,'#3a2416');
   TITLE=c;
 }
+// ---------- Úvod a briefingy: ilustrace z PixelLabu ----------
+const PXUI={};let UIBGD=null,PXWANTED=null;
+(function(){for(const n of ['title','bz','bk','baca','ondras','regent']){const im=new Image();im.onload=()=>{PXUI[n]=im;if(n==='ondras')makeWanted(im);};im.src='px/ui_'+n+'.png';}})();
+function makeWanted(im){// zatykač: zažloutlý papír a Ondrášova tvář do sépie
+  const c=mk(176,176),x=c.getContext('2d'),id=x.createImageData(176,176),R=mulberry(77);
+  for(let y=0;y<176;y++)for(let X=0;X<176;X++){const e=Math.min(X,y,175-X,175-y),k=(y*176+X)*4,n=(R()-.5)*14,dk=e<10?(10-e)*5:0;id.data[k]=226+n-dk;id.data[k+1]=208+n-dk*1.1;id.data[k+2]=164+n-dk*1.3;id.data[k+3]=255;}
+  x.putImageData(id,0,0);const t=mk(128,118),tx=t.getContext('2d');tx.drawImage(im,24,8,128,118,0,0,128,118);const d=tx.getImageData(0,0,128,118);
+  for(let i=0;i<d.data.length;i+=4){const l=(d.data[i]*.3+d.data[i+1]*.59+d.data[i+2]*.11)/255,v=Math.pow(l,.9);d.data[i]=40+v*170;d.data[i+1]=26+v*140;d.data[i+2]=14+v*96;}
+  tx.putImageData(d,0,0);x.globalAlpha=.92;x.drawImage(t,24,30);x.globalAlpha=1;x.strokeStyle='#5a3a1c';x.lineWidth=2;x.strokeRect(23,29,130,120);
+  for(const [a,b] of [[8,8],[160,8],[8,160],[160,160]]){x.fillStyle='#6a6a70';x.fillRect(a,b,6,6);x.fillStyle='#a8a8b0';x.fillRect(a+1,b+1,2,2);}
+  PXWANTED=c;}
 function drawTitle(t){
-  g.drawImage(TITLE,0,0);
-  const fl=Math.sin(t*12)>0;rc(g,62,H-25,4,3,fl?'#f0a030':'#e07020');rc(g,63,H-27,2,2,'#fff0a0');
-  txt('ZBOJNÍCI VS VRCHNOST',W/2,22,22,'#e8c060','center');
-  txt('Beskydy, léta Páně 1750',W/2,46,10,'#c8c0d8','center');
-  txt('MISE 1 · zvol stranu',W/2,108,9,'#a8a0c0','center');
-  btn(28,122,124,26,'ZA ZBOJNÍKY',()=>beginCampaign('z'),{col:'#7a1a20',size:11});
-  btn(168,122,124,26,'ZA KNÍŽE PÁNA',()=>beginCampaign('k'),{col:'#22407a',size:11});
-  txt('Ondráš z Janovic',90,150,7,'#d8b0b0','center');
-  txt('Frýdecký regent',230,150,7,'#b0c0e0','center');
-  txt('Klik = výběr a rozkaz · tah = výběr skupiny',W/2,174,7,'#8a88a8','center');
-  txt('Šipky = posun · Esc = menu · M = hudba',W/2,184,7,'#8a88a8','center');
+  if(PXUI.title){g.clearRect(0,0,W,H);UIBGD={img:PXUI.title,x:0,y:0,w:640,h:400};
+    let gr=g.createLinearGradient(0,0,0,62);gr.addColorStop(0,'rgba(12,6,24,.6)');gr.addColorStop(1,'rgba(12,6,24,0)');g.fillStyle=gr;g.fillRect(0,0,W,62);
+    gr=g.createLinearGradient(0,150,0,200);gr.addColorStop(0,'rgba(2,2,10,0)');gr.addColorStop(.45,'rgba(2,2,10,.7)');gr.addColorStop(1,'rgba(2,2,10,.85)');g.fillStyle=gr;g.fillRect(0,150,W,50);
+    const f=.5+.5*Math.sin(t*9.1)*Math.sin(t*5.3+1);g.globalAlpha=.18+.16*f;pcirc(g,124,154,7+Math.round(f*2),'#ff9a30');g.globalAlpha=.3+.25*f;pcirc(g,124,155,3,'#ffd070');g.globalAlpha=1;
+    for(let k=0;k<6;k++){const ph=(t*.5+k/6)%1;g.globalAlpha=(1-ph)*.8;rc(g,Math.round(124+Math.sin(ph*9+k)*3),Math.round(151-ph*22),1,1,ph<.4?'#ffd060':'#f08030');}g.globalAlpha=1;}
+  else g.drawImage(TITLE,0,0);
+  txt('ZBOJNÍCI VS VRCHNOST',W/2+1,15,22,'#1a0a04','center');txt('ZBOJNÍCI VS VRCHNOST',W/2,14,22,'#f0c860','center');
+  txt('Beskydy, léta Páně 1750',W/2+1,38,10,'#1a0a04','center');txt('Beskydy, léta Páně 1750',W/2,37,10,'#f0e0d0','center');
+  txt('MISE 1 · zvol stranu',W/2+1,51,8,'#1a0a04','center');txt('MISE 1 · zvol stranu',W/2,50,8,'#e8d8f0','center');
+  btn(28,163,124,24,'',()=>beginCampaign('z'),{col:'#7a1a20'});txt('ZA ZBOJNÍKY',90,164,11,'#fff0e0','center');txt('Ondráš z Janovic',90,177,7,'#f0c8b8','center');
+  btn(168,163,124,24,'',()=>beginCampaign('k'),{col:'#22407a'});txt('ZA KNÍŽE PÁNA',230,164,11,'#f0f4ff','center');txt('Frýdecký regent',230,177,7,'#c8d4f0','center');
+  txt('levé = výběr · pravé = rozkaz · kolečko = zoom · Esc = menu · M = hudba',W/2,191,7,'#a8a0c0','center');
 }
 function beginCampaign(side){initAudio();sfx('click');newGame(side);UI.menu=false;startBrief('intro');}
 
@@ -1868,9 +1880,13 @@ function drawBrief(t){
   const dt=Math.min(.05,Math.max(0,t-(lastBriefT||t)));lastBriefT=t;
   const L=24,Rx=640-24-192,Y=74;
   g.save();g.setTransform(1,0,0,1,0,0);
-  g.drawImage(briefBG(G.side),0,0);sceneAnim(G.side,t);
+  const pxb=PXUI.bz&&PXUI.bk&&PXUI.baca&&PXUI.regent&&PXUI.ondras&&PXWANTED;
+  if(pxb){g.clearRect(0,0,640,400);UIBGD={img:PXUI[z?'bz':'bk'],x:0,y:-56,w:640,h:400};briefFx(z,t);
+    frameHi(L,Y,z);g.drawImage(PXUI[z?'baca':'regent'],L+8,Y+8);if(z&&Math.random()<.14)SMOKE.push({x:L+8+124,y:Y+8+76,vx:(Math.random()-.5)*.2,vy:-.35,r:1.5,life:0,max:2.6,a:.4});
+    frameHi(Rx,Y,z);g.drawImage(z?PXUI.ondras:PXWANTED,Rx+8,Y+8);}
+  else{g.drawImage(briefBG(G.side),0,0);sceneAnim(G.side,t);
   frameHi(L,Y,z);g.drawImage(PORT(z?'baca':'regent'),L+8,Y+8);portraitAnim(z?'baca':'regent',L+8,Y+8,{talk:typing&&((t*9|0)%2===0),blink:(t%3.4)<.13,t});
-  frameHi(Rx,Y,z);g.drawImage(PORT(z?'ondras':'wanted'),Rx+8,Y+8);if(z)portraitAnim('ondras',Rx+8,Y+8,{blink:((t+1.3)%4.1)<.13,t});
+  frameHi(Rx,Y,z);g.drawImage(PORT(z?'ondras':'wanted'),Rx+8,Y+8);if(z)portraitAnim('ondras',Rx+8,Y+8,{blink:((t+1.3)%4.1)<.13,t});}
   plaqueHi(L+96,Y+194,164,z);plaqueHi(Rx+96,Y+194,164,z);
   drawSmoke(dt);ribbonHi(z);textPanelHi(z);
   g.restore();
@@ -1878,7 +1894,7 @@ function drawBrief(t){
   txt(fit(C.mission,11,212),160,15,11,'#fff4dc','center');
   wrap(brief.title,9,96).slice(0,2).forEach((l,k,a)=>txt(l,160,(a.length>1?38:44)+k*10,9,z?'#f8e0a8':'#f0e4c8','center'));
   if(!z)txt('HLEDÁ SE',Rx/2+48,Y/2+7,11,'#3a2414','center',false);
-  if(!z)txt('Ondráš z Janovic',Rx/2+48,Y/2+86,8,'#3a2414','center',false);
+  if(!z)txt('Ondráš z Janovic',Rx/2+48,Y/2+82,7,'#3a2414','center',false);
   txt(C.speaker,(L+96)/2,(Y+194)/2+1,9,z?'#f8ecd0':'#3a2410','center',z);
   txt(z?'Ondráš':'Odměna 100 zl.',(Rx+96)/2,(Y+194)/2+1,9,z?'#f8ecd0':'#3a2410','center',z);
   const ink=z?'#f4ead8':'#2a1a0c',lines=wrap(s,9,286);let left=Math.floor(brief.chars);
@@ -1887,6 +1903,11 @@ function drawBrief(t){
   const last=brief.i===brief.screens.length-1;
   btn(238,184,68,11,typing?'Přeskočit':(last?'Do boje!':'Dál'),()=>advanceBrief(),{size:8,col:z?'#6a4428':'#2c4fa8'});
 }
+function briefFx(z,t){
+  if(z){const fx=348,fy=286,f=.5+.5*Math.sin(t*9.3)*Math.sin(t*4.7+2);g.globalAlpha=.16+.14*f;pcirc(g,fx,fy,16+Math.round(f*4),'#ff9a30');g.globalAlpha=1;
+    for(let k=0;k<8;k++){const ph=(t*.45+k/8)%1;g.globalAlpha=(1-ph)*.85;rc(g,Math.round(fx+Math.sin(ph*8+k)*6),Math.round(fy-6-ph*60),2,2,ph<.35?'#ffd060':'#f08030');}g.globalAlpha=1;}
+  else{const tw=.5+.5*Math.sin(t*7.3)*Math.sin(t*3.1+1);g.fillStyle='rgba(255,190,110,'+(.03+.03*tw).toFixed(3)+')';g.fillRect(0,0,640,400);}
+}
 function updBrief(dt){if(TERRQ&&G)terrainStep(6);if(!brief)return;const s=brief.screens[brief.i];if(brief.chars<s.length){brief.chars=Math.min(s.length,brief.chars+dt*42);if(Math.random()<.5)sfx('type');}}
 
 // ---------- Konec mise ----------
@@ -1894,9 +1915,11 @@ function drawEnd(t){
   const C=CAMP[G.side],z=G.side==='z',win=endInfo.win;
   const dt=Math.min(.05,Math.max(0,t-(lastBriefT||t)));lastBriefT=t;
   g.save();g.setTransform(1,0,0,1,0,0);
-  g.drawImage(briefBG(G.side),0,0);sceneAnim(G.side,t);
+  const pxb=PXUI.bz&&PXUI.bk&&PXUI.baca&&PXUI.regent;
+  if(pxb){g.clearRect(0,0,640,400);UIBGD={img:PXUI[z?'bz':'bk'],x:0,y:-56,w:640,h:400};briefFx(z,t);}else{g.drawImage(briefBG(G.side),0,0);sceneAnim(G.side,t);}
   if(!win){g.fillStyle='rgba(70,0,0,.35)';g.fillRect(0,0,640,400);}
-  frameHi(24,74,z);g.drawImage(PORT(z?'baca':'regent'),32,82);portraitAnim(z?'baca':'regent',32,82,{talk:((t*9|0)%2===0)&&t%4<2.5,blink:(t%3)<.1,t});
+  frameHi(24,74,z);if(pxb){g.drawImage(PXUI[z?'baca':'regent'],32,82);if(z&&Math.random()<.14)SMOKE.push({x:32+124,y:82+76,vx:(Math.random()-.5)*.2,vy:-.35,r:1.5,life:0,max:2.6,a:.4});}
+  else{g.drawImage(PORT(z?'baca':'regent'),32,82);portraitAnim(z?'baca':'regent',32,82,{talk:((t*9|0)%2===0)&&t%4<2.5,blink:(t%3)<.1,t});}
   plaqueHi(120,268,164,z);drawSmoke(dt);ribbonHi(z);textPanelHi(z,236,80,390,212);textPanelHi(z,14,312,612,82);
   g.restore();
   txt(C.campaign,160,5,8,z?'#f0c890':'#f8e8a0','center');txt(fit(C.mission,11,212),160,15,11,'#fff4dc','center');
@@ -2320,6 +2343,7 @@ function frame(now){
   if(scene==='game'&&G&&G.worldDrawn){const per=R/2/ZM;hx.imageSmoothingEnabled=Math.abs(per-Math.round(per))>.05&&per<3;hx.imageSmoothingQuality='high';
     hx.fillStyle='#000';hx.fillRect(0,0,cv.width,cv.height);
     hx.drawImage(WC,0,VYh,VWh,VHh,0,Math.round(VY*R),Math.round(VW*R),Math.round(VH*R));G.worldDrawn=false;}
+  if(UIBGD){const b=UIBGD,k=R/2;hx.fillStyle='#000';hx.fillRect(0,0,cv.width,cv.height);hx.imageSmoothingEnabled=false;hx.drawImage(b.img,Math.round(b.x*k),Math.round(b.y*k),Math.round(b.w*k),Math.round(b.h*k));UIBGD=null;}
   hx.imageSmoothingEnabled=false;hx.drawImage(lo,0,0,cv.width,cv.height);
   if(scene==='game'&&G&&G.panelThumb){const p=G.panelThumb,img=getBImg(p.b.type,p.b.side),[x0,y0,w,h]=img.bbox,sc=Math.min(p.w/w,p.h/h),dw=w*sc,dh=h*sc;
     hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality='high';hx.drawImage(img.body,x0,y0,w,h,(p.x+(p.w-dw)/2)*R,(p.y+(p.h-dh)/2)*R,dw*R,dh*R);G.panelThumb=null;}
