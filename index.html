@@ -1167,7 +1167,7 @@ function portraitAnim(who,ox,oy,o){
   }
 }
 function drawSmoke(dt){
-  for(const s of SMOKE){s.life+=dt;s.x+=s.vx*60*dt;s.y+=s.vy*60*dt;s.vx*=.985;s.r+=dt*4.5;}
+  for(const s of SMOKE){s.life+=dt;s.x+=s.vx*60*dt;s.y+=s.vy*60*dt;s.vx*=.985;s.r+=dt*(s.gr||4.5);}
   for(let i=SMOKE.length-1;i>=0;i--)if(SMOKE[i].life>SMOKE[i].max)SMOKE.splice(i,1);
   for(const s of SMOKE){const p=s.life/s.max;g.globalAlpha=s.a*(1-p);pcirc(g,Math.round(s.x),Math.round(s.y),Math.round(s.r),'#d8d8e0');if(s.r>4){g.globalAlpha=s.a*(1-p)*.6;pcirc(g,Math.round(s.x-s.r*.4),Math.round(s.y-s.r*.3),Math.round(s.r*.5),'#f0f0f4');}}
   g.globalAlpha=1;
@@ -1510,6 +1510,7 @@ function updProd(dt){
 }
 function canPlace(type,tx,ty,team){
   const d=BDEF[type];let near=false;
+  if(d.slab){let n=0;for(const i of slabTiles(tx,ty,d,team)){if(i<0)return false;n++;}return n>0;}
   for(let y=ty;y<ty+d.h;y++)for(let x=tx;x<tx+d.w;x++){
     if(x<0||y<0||x>=MW||y>=MH)return false;const i=y*MW+x;
     if(ter[i]!==T.ROCK||bOcc[i]||BLOCK[i])return false;
@@ -1524,11 +1525,25 @@ function canPlace(type,tx,ty,team){
     if(Math.max(gx,gy)<=3){near=true;break;}}
   return near;
 }
+// skalní plošina souvislá s vlastními budovami (povaly/dlažbu lze klást kamkoli na ni)
+let _plat=null;
+// dlaždice povalu/dlažby, které leží na vlastní plošině a jsou volné (-1 = mimo mapu)
+function slabTiles(tx,ty,d,team){const P=ownPlateau(team),r=[];
+  for(let y=ty;y<ty+d.h;y++)for(let x=tx;x<tx+d.w;x++){if(x<0||y<0||x>=MW||y>=MH){r.push(-1);continue;}const i=y*MW+x;if(P[i]&&!bOcc[i]&&!BLOCK[i])r.push(i);}
+  return r;}
+function ownPlateau(team){
+  const key=G.t+'|'+team+'|'+G.blds.length;if(_plat&&_plat.key===key)return _plat.P;
+  const P=new Uint8Array(MW*MH),q=[];
+  for(const b of G.blds)if(b.team===team&&b.hp>0)for(let y=b.ty;y<b.ty+b.h;y++)for(let x=b.tx;x<b.tx+b.w;x++){const i=y*MW+x;if(!P[i]){P[i]=1;q.push(i);}}
+  while(q.length){const i=q.pop(),x=i%MW,y=(i/MW)|0;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=MW||ny>=MH)continue;const j=ny*MW+nx;if(!P[j]&&ter[j]===T.ROCK){P[j]=1;q.push(j);}}}
+  _plat={key,P};return P;
+}
 function placeBuilding(type,tx,ty){
   const yard=yardOf(0);if(!yard||yard.ready!==type)return false;
   if(!canPlace(type,tx,ty,0)){msg('Tady stavět nelze – jen na skále u vlastních budov a místo před tavírnou musí zůstat volné.','#ff7060');sfx('err');return false;}
   const d=BDEF[type];yard.ready=null;G.placing=null;
-  if(d.slab){for(let y=ty;y<ty+d.h;y++)for(let x=tx;x<tx+d.w;x++){slab[y*MW+x]=G.side==='z'?1:2;dirtyTile(y*MW+x);}sfx('ok');return true;}
+  if(d.slab){for(const i of slabTiles(tx,ty,d,0)){slab[i]=G.side==='z'?1:2;dirtyTile(i);}sfx('ok');return true;}
   const b=makeBld(type,0,tx,ty,false);sfx('ok');
   if(b.slabFrac<1)msg('Stavba bez povalů vlhne a ztrácí výdrž.','#e0c060');
   if(type==='refinery'){spawnUnitFrom('povoz',0,b);}
@@ -1882,7 +1897,7 @@ function drawBrief(t){
   g.save();g.setTransform(1,0,0,1,0,0);
   const pxb=PXUI.bz&&PXUI.bk&&PXUI.baca&&PXUI.regent&&PXUI.ondras&&PXWANTED;
   if(pxb){g.clearRect(0,0,640,400);UIBGD={img:PXUI[z?'bz':'bk'],x:0,y:-56,w:640,h:400};briefFx(z,t);
-    frameHi(L,Y,z);g.drawImage(PXUI[z?'baca':'regent'],L+8,Y+8);if(z&&Math.random()<.14)SMOKE.push({x:L+8+124,y:Y+8+76,vx:(Math.random()-.5)*.2,vy:-.35,r:1.5,life:0,max:2.6,a:.4});
+    frameHi(L,Y,z);g.drawImage(PXUI[z?'baca':'regent'],L+8,Y+8);if(z&&Math.random()<.22)SMOKE.push({x:L+8+142+Math.random()*4,y:Y+8+77,vx:(Math.random()-.5)*.12+.04,vy:-.28,r:1,gr:1.6,life:0,max:2.4,a:.5});
     frameHi(Rx,Y,z);g.drawImage(z?PXUI.ondras:PXWANTED,Rx+8,Y+8);}
   else{g.drawImage(briefBG(G.side),0,0);sceneAnim(G.side,t);
   frameHi(L,Y,z);g.drawImage(PORT(z?'baca':'regent'),L+8,Y+8);portraitAnim(z?'baca':'regent',L+8,Y+8,{talk:typing&&((t*9|0)%2===0),blink:(t%3.4)<.13,t});
@@ -1918,7 +1933,7 @@ function drawEnd(t){
   const pxb=PXUI.bz&&PXUI.bk&&PXUI.baca&&PXUI.regent;
   if(pxb){g.clearRect(0,0,640,400);UIBGD={img:PXUI[z?'bz':'bk'],x:0,y:-56,w:640,h:400};briefFx(z,t);}else{g.drawImage(briefBG(G.side),0,0);sceneAnim(G.side,t);}
   if(!win){g.fillStyle='rgba(70,0,0,.35)';g.fillRect(0,0,640,400);}
-  frameHi(24,74,z);if(pxb){g.drawImage(PXUI[z?'baca':'regent'],32,82);if(z&&Math.random()<.14)SMOKE.push({x:32+124,y:82+76,vx:(Math.random()-.5)*.2,vy:-.35,r:1.5,life:0,max:2.6,a:.4});}
+  frameHi(24,74,z);if(pxb){g.drawImage(PXUI[z?'baca':'regent'],32,82);if(z&&Math.random()<.22)SMOKE.push({x:32+142+Math.random()*4,y:82+77,vx:(Math.random()-.5)*.12+.04,vy:-.28,r:1,gr:1.6,life:0,max:2.4,a:.5});}
   else{g.drawImage(PORT(z?'baca':'regent'),32,82);portraitAnim(z?'baca':'regent',32,82,{talk:((t*9|0)%2===0)&&t%4<2.5,blink:(t%3)<.1,t});}
   plaqueHi(120,268,164,z);drawSmoke(dt);ribbonHi(z);textPanelHi(z,236,80,390,212);textPanelHi(z,14,312,612,82);
   g.restore();
@@ -2060,7 +2075,8 @@ function drawGame(t){
   if(G.placing&&inView(UI.mouse.x,UI.mouse.y)){
     const d=BDEF[G.placing],[wx,wy]=s2w(UI.mouse.x,UI.mouse.y),tx=Math.floor(wx/16)-((d.w-1)>>1),ty=Math.floor(wy/16)-((d.h-1)>>1),ok=canPlace(G.placing,tx,ty,0);
     if(!d.slab){const img=getBImg(G.placing,G.side),[sx,sy]=scrT(tx,ty);g.globalAlpha=.55;g.drawImage(img,sx-img.org[0],sy-img.org[1]);g.globalAlpha=1;}
-    for(let y=ty;y<ty+d.h;y++)for(let x=tx;x<tx+d.w;x++)diamondFill(x,y,ok?'#40d040':'#e03030',.35);
+    if(d.slab&&ok){const st=new Set(slabTiles(tx,ty,d,0));for(let y=ty;y<ty+d.h;y++)for(let x=tx;x<tx+d.w;x++)if(st.has(y*MW+x))diamondFill(x,y,'#40d040',.35);}
+    else for(let y=ty;y<ty+d.h;y++)for(let x=tx;x<tx+d.w;x++)diamondFill(x,y,ok?'#40d040':'#e03030',.35);
     diamondOutline(tx,ty,d.w,d.h,ok?'#a0ffa0':'#ff8080');
   }else if(inView(UI.mouse.x,UI.mouse.y)&&UI.mouse.type==='mouse'){const [wx,wy]=s2w(UI.mouse.x,UI.mouse.y);const tx=Math.floor(wx/16),ty=Math.floor(wy/16);if(tx>=0&&ty>=0&&tx<MW&&ty<MH)diamondFill(tx,ty,'#ffffff',.1);}
   if(ptr.down&&ptr.drag&&ptr.type!=='touch'&&ptr.btn===0&&inView(ptr.sx,ptr.sy)){
