@@ -17,7 +17,7 @@ canvas{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges;c
 'use strict';
 // =====================================================================
 //  ZBOJNÍCI VS VRCHNOST – Mise 1 (prototyp)
-//  Retro RTS ve stylu Dune II, Beskydy kolem roku 1750
+//  Retro RTS ve stylu Dune II, Beskydy roku 1711
 // =====================================================================
 
 // ---------- Obrazovka ----------
@@ -1865,7 +1865,7 @@ function drawTitle(t){
     for(let k=0;k<6;k++){const ph=(t*.5+k/6)%1;g.globalAlpha=(1-ph)*.8;rc(g,Math.round(124+Math.sin(ph*9+k)*3),Math.round(151-ph*22),1,1,ph<.4?'#ffd060':'#f08030');}g.globalAlpha=1;}
   else g.drawImage(TITLE,0,0);
   txt('ZBOJNÍCI VS VRCHNOST',W/2+1,15,22,'#1a0a04','center');txt('ZBOJNÍCI VS VRCHNOST',W/2,14,22,'#f0c860','center');
-  txt('Beskydy, léta Páně 1750',W/2+1,38,10,'#1a0a04','center');txt('Beskydy, léta Páně 1750',W/2,37,10,'#f0e0d0','center');
+  txt('Beskydy, léta Páně 1711',W/2+1,38,10,'#1a0a04','center');txt('Beskydy, léta Páně 1711',W/2,37,10,'#f0e0d0','center');
   txt('MISE 1 · zvol stranu',W/2+1,51,8,'#1a0a04','center');txt('MISE 1 · zvol stranu',W/2,50,8,'#e8d8f0','center');
   btn(28,163,124,24,'',()=>beginCampaign('z'),{col:'#7a1a20'});txt('ZA ZBOJNÍKY',90,164,11,'#fff0e0','center');txt('Ondráš z Janovic',90,177,7,'#f0c8b8','center');
   btn(168,163,124,24,'',()=>beginCampaign('k'),{col:'#22407a'});txt('ZA KNÍŽE PÁNA',230,164,11,'#f0f4ff','center');txt('Frýdecký regent',230,177,7,'#c8d4f0','center');
@@ -1894,7 +1894,7 @@ function drawBrief(t){
   txt(fit(C.mission,11,212),160,15,11,'#fff4dc','center');
   wrap(brief.title,9,96).slice(0,2).forEach((l,k,a)=>txt(l,160,(a.length>1?38:44)+k*10,9,z?'#f8e0a8':'#f0e4c8','center'));
   if(!z)txt('HLEDÁ SE',Rx/2+48,Y/2+7,11,'#3a2414','center',false);
-  if(!z)txt('Ondráš z Janovic',Rx/2+48,Y/2+82,7,'#3a2414','center',false);
+  if(!z)txt('Ondřej Fuciman',Rx/2+48,Y/2+82,8,'#3a2414','center',false);
   txt(C.speaker,(L+96)/2,(Y+194)/2+1,9,z?'#f8ecd0':'#3a2410','center',z);
   txt(z?'Ondráš':'Odměna 100 zl.',(Rx+96)/2,(Y+194)/2+1,9,z?'#f8ecd0':'#3a2410','center',z);
   const ink=z?'#f4ead8':'#2a1a0c',lines=wrap(s,9,286);let left=Math.floor(brief.chars);
