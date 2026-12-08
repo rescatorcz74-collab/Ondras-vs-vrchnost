@@ -982,6 +982,12 @@ const UIBG={};
 function genUIBG(side){
   const z=side==='z',R=mulberry(z?11:12);
   const pnl=mk(160,400),x=pnl.getContext('2d'),top=mk(480,32),y=top.getContext('2d');
+  const ip=PXUI['p'+side],it=PXUI['t'+side];
+  if(ip&&it){x.imageSmoothingEnabled=false;y.imageSmoothingEnabled=false;x.drawImage(ip,0,0,160,400);
+    if(z){for(let k=0;k<3;k++)y.drawImage(it,136,0,184,32,k*184,0,184,32);}else{y.drawImage(it,0,0);y.drawImage(it,0,0,160,32,320,0,160,32);}
+    // vzorek na tlačítka: kus prken / mramoru ze středu panelu
+    const pc=mk(64,64);pc.getContext('2d').drawImage(ip,48,170,64,64,0,0,64,64);
+    UIBG[side]={pnl,top,pat:pc,px:true};return UIBG[side];}
   const P=(c,X,Y,W,H,col)=>{c.fillStyle=col;c.fillRect(X,Y,W,H);};
   if(z){for(let px=0;px<160;px+=20){const base=shade('#3e2a18',(R()-.5)*.18);P(x,px,0,20,400,base);P(x,px,0,1,400,shade(base,.15));P(x,px+19,0,1,400,shade(base,-.4));
       for(let k=0;k<70;k++)P(x,px+2+(R()*16|0),R()*400|0,1,6+(R()*16|0),shade(base,(R()-.5)*.28));
@@ -993,6 +999,12 @@ function genUIBG(side){
     P(y,0,0,480,2,'#9aa0aa');P(y,0,29,480,3,'#1a1e26');}
   UIBG[side]={pnl,top};return UIBG[side];
 }
+function inset(x,y,w,h,fill){const k=G&&G.side==='k',ub=G&&(UIBG[G.side]);
+  if(ub&&ub.px){rc(g,x-1,y-1,w+2,h+2,k?'#c49a44':'#1a1a1e');rc(g,x-.5,y-.5,w+1,h+1,k?'#5a4216':'#4a4a52');rc(g,x,y,w,h,fill||(k?'#070b18':'#0c0806'));
+    if(k){for(const [a,b] of [[x-1,y-1],[x+w,y-1],[x-1,y+h],[x+w,y+h]])rc(g,a,b,1,1,'#f8dc78');}
+    else{for(const [a,b] of [[x-1,y-1],[x+w,y-1],[x-1,y+h],[x+w,y+h]]){rc(g,a,b,1,1,'#2a2a30');rc(g,a+.25,b+.25,.5,.5,'#9a9aa4');}}
+    rc(g,x,y,w,.5,'rgba(0,0,0,.6)');rc(g,x,y,.5,h,'rgba(0,0,0,.6)');return;}
+  rc(g,x,y,w,h,fill||'#0c0806');bevel(x,y,w,h);}
 function bevel(x0,y0,w,h,inset=true){const a=inset?'rgba(0,0,0,.65)':'rgba(255,255,255,.22)',b=inset?'rgba(255,255,255,.18)':'rgba(0,0,0,.55)';
   rc(g,x0-.5,y0-.5,w+1,.5,a);rc(g,x0-.5,y0-.5,.5,h+1,a);rc(g,x0-.5,y0+h,w+1,.5,b);rc(g,x0+w,y0-.5,.5,h+1,b);}
 let FOGE=null;
@@ -1916,8 +1928,18 @@ function hammerIcon(x,y,ph){// malé kladivo, ph = fáze úderu
 function btn(x,y,w,h,label,fn,opt={}){
   UI.btns.push({x,y,w,h,fn,rfn:opt.rfn,tip:opt.tip});
   const hov=UI.hover&&UI.hover.x===x&&UI.hover.y===y;
-  const base=opt.col||(G&&G.side==='k'?'#3a4660':'#5a4028');
-  rc(g,x,y,w,h,'#0c0806');rc(g,x+1,y+1,w-2,h-2,hov?lighten(base):base);rc(g,x+1,y+1,w-2,1,'rgba(255,255,255,.18)');rc(g,x+1,y+h-2,w-2,1,'rgba(0,0,0,.3)');
+  const base=opt.col||(G&&G.side==='k'?'#3a4660':'#5a4028');const ub=G&&scene==='game'&&(UIBG[G.side]||genUIBG(G.side));
+  if(ub&&ub.px){const k=G.side==='k';
+    if(!ub.patObj){ub.patObj=g.createPattern(ub.pat,'repeat');}
+    ub.patObj.setTransform(new DOMMatrix().scale(.5));
+    rc(g,x,y,w,h,k?'#05070e':'#0c0806');g.fillStyle=ub.patObj;g.fillRect(x+.5,y+.5,w-1,h-1);
+    g.globalAlpha=opt.col?.55:(k?.35:.15);rc(g,x+.5,y+.5,w-1,h-1,opt.col||(k?'#1a2440':'#2a1a0c'));g.globalAlpha=1;
+    if(hov){g.globalAlpha=.18;rc(g,x+.5,y+.5,w-1,h-1,'#fff0c0');g.globalAlpha=1;}
+    if(k){const gd=hov?'#f8dc78':'#c49a44';rc(g,x+.5,y+.5,w-1,.5,gd);rc(g,x+.5,y+h-1,w-1,.5,'#7a5a20');rc(g,x+.5,y+.5,.5,h-1,gd);rc(g,x+w-1,y+.5,.5,h-1,'#7a5a20');}
+    else{rc(g,x+.5,y+.5,w-1,.5,'rgba(255,230,190,.22)');rc(g,x+.5,y+h-1,w-1,.5,'rgba(0,0,0,.5)');
+      for(const [px,py] of [[x+1.5,y+1.5],[x+w-2,y+1.5],[x+1.5,y+h-2],[x+w-2,y+h-2]])if(w>14&&h>9){rc(g,px,py,.5,.5,'#1a1a1e');rc(g,px,py,.5,.5,'#8a8a94');}}
+  }else{
+  rc(g,x,y,w,h,'#0c0806');rc(g,x+1,y+1,w-2,h-2,hov?lighten(base):base);rc(g,x+1,y+1,w-2,1,'rgba(255,255,255,.18)');rc(g,x+1,y+h-2,w-2,1,'rgba(0,0,0,.3)');}
   if(label)txt(label,x+w/2,y+(h-(opt.size||8))/2-1,opt.size||8,opt.tcol||'#f0e4c8','center');
 }
 function lighten(c){const n=parseInt(c.slice(1),16);const r=Math.min(255,(n>>16)+30),gg=Math.min(255,((n>>8)&255)+30),b=Math.min(255,(n&255)+30);return `rgb(${r},${gg},${b})`;}
@@ -1940,7 +1962,7 @@ function genTitle(){
 }
 // ---------- Úvod a briefingy: ilustrace z PixelLabu ----------
 const PXUI={};let UIBGD=null,PXWANTED=null;
-(function(){for(const n of ['title','bz','bk','baca','ondras','regent']){const im=new Image();im.onload=()=>{PXUI[n]=im;if(n==='ondras')makeWanted(im);};im.src='px/ui_'+n+'.png';}})();
+(function(){for(const n of ['title','bz','bk','baca','ondras','regent','pz','pk','tz','tk']){const im=new Image();im.onload=()=>{PXUI[n]=im;if(n==='ondras')makeWanted(im);if(n.length===2){delete UIBG.z;delete UIBG.k;}};im.src='px/ui_'+n+'.png';}})();
 function makeWanted(im){// zatykač: zažloutlý papír a Ondrášova tvář do sépie
   const c=mk(176,176),x=c.getContext('2d'),id=x.createImageData(176,176),R=mulberry(77);
   for(let y=0;y<176;y++)for(let X=0;X<176;X++){const e=Math.min(X,y,175-X,175-y),k=(y*176+X)*4,n=(R()-.5)*14,dk=e<10?(10-e)*5:0;id.data[k]=226+n-dk;id.data[k+1]=208+n-dk*1.1;id.data[k+2]=164+n-dk*1.3;id.data[k+3]=255;}
@@ -2289,7 +2311,7 @@ function drawTopBar(t){
   btn(3,2,32,12,'MENU',()=>{UI.menu=true;});
   // rádce
   UI.btns.push({x:40,y:1,w:14,h:14,fn:()=>{msg(CAMP[G.side].goal,'#f0d070');G.goalT=G.t;},tip:CAMP[G.side].speaker+' – připomenout cíl'});
-  rc(g,40,1,14,14,'#0c0806');g.drawImage(PORT(z?'baca':'regent'),46,46,84,84,41,2,12,12);
+  inset(41,2,12,12);{const pi=PXUI[z?'baca':'regent'];if(pi)g.drawImage(pi,z?58:52,z?40:36,84,84,41,2,12,12);else g.drawImage(PORT(z?'baca':'regent'),46,46,84,84,41,2,12,12);}
   txt('Groše',150,3,8,'#c8b890');
   txt(String(Math.floor(G.cr[0])),236,3,9,'#f0d070','right');
   const m=Math.floor(G.t/60),s=Math.floor(G.t%60);txt(`${m}:${String(s).padStart(2,'0')}`,62,3,8,'#c8b890');
@@ -2300,7 +2322,7 @@ function drawPanel(t){
   const ub=UIBG[G.side]||genUIBG(G.side);g.drawImage(ub.pnl,X,0,80,H);
   rc(g,X,0,1,H,'#0c0806');rc(g,X+1,0,.5,H,z?'#8a6a4a':'#6a7690');
   // minimapa
-  rc(g,X+5,3,70,58,'#0c0806');bevel(X+5,3,70,58);
+  inset(X+5,3,70,58);
   const radar=G.blds.some(b=>b.team===0&&b.type==='outpost')&&powerFactor(0)>=1;
   if(drawMinimapIso(radar)){
   }else{
@@ -2308,11 +2330,11 @@ function drawPanel(t){
     txt(G.blds.some(b=>b.team===0&&b.type==='outpost')?'Málo energie':'Bez hlásky',X+40,26,8,'#6a6458','center');
   }
   // informace o výběru
-  const iy=64;rc(g,X+3,iy,74,54,'rgba(0,0,0,.45)');bevel(X+3,iy,74,54);
+  const iy=64;inset(X+3,iy,74,54,G.side==='k'?'rgba(6,10,24,.72)':'rgba(10,6,3,.62)');
   if(G.selB){
     const b=G.selB,d=BDEF[b.type],pct=Math.floor(b.hp/b.maxhp*100),own=b.team===0;
     txt(fit(bname(b.type,b.side)+(own?'':' (nepřítel)'),8,70),X+5,iy+1,8,own?'#f0e4c8':'#f0a090');
-    rc(g,X+5,iy+10,30,26,'#0c0806');bevel(X+5,iy+10,30,26);G.panelThumb={b,x:X+6,y:iy+11,w:28,h:24};
+    inset(X+5,iy+10,30,26);G.panelThumb={b,x:X+6,y:iy+11,w:28,h:24};
     txt(`Stav ${pct} %`,X+38,iy+10,7,pct>=100?'#90e070':pct>50?'#e0d080':'#f08060');
     txt(d.cost?`Cena ${d.cost}`:'Cena —',X+38,iy+17,7,'#c8c0a0');
     const pw=d.pw||0;txt(pw>0?`Síla +${pw}`:pw<0?`Spotř. ${-pw}`:'Energie 0',X+38,iy+24,7,pw>0?'#90c0f0':'#a8a090');
@@ -2417,7 +2439,7 @@ function drawIcon(it,x,y,t,IH=20){
   };
   UI.btns.push({x,y,w:36,h:IH,fn:onClick,rfn:onCancel,tip:tip+' · pravé = zrušit'});
   const hov=UI.hover&&UI.hover.x===x&&UI.hover.y===y;
-  const ih2=IH-2,cut=(18-ih2)*2;rc(g,x,y,36,IH,hov?'#f0d070':'#0c0806');g.drawImage(iconImg(it),0,cut*.6,68,36-cut,x+1,y+1,34,ih2);
+  const ih2=IH-2,cut=(18-ih2)*2;if((UIBG[G.side]||{}).px){inset(x+.5,y+.5,35,IH-1,G.side==='k'?'#070b18':'#0c0806');if(hov){rc(g,x,y,36,.5,'#f0d070');rc(g,x,y+IH-.5,36,.5,'#f0d070');rc(g,x,y,.5,IH,'#f0d070');rc(g,x+35.5,y,.5,IH,'#f0d070');}}else rc(g,x,y,36,IH,hov?'#f0d070':'#0c0806');g.drawImage(iconImg(it),0,cut*.6,68,36-cut,x+1,y+1,34,ih2);
   if(!prod){g.globalAlpha=.6;rc(g,x+1,y+1,34,ih2,'#000');g.globalAlpha=1;}
   if(state==='prog'){g.globalAlpha=.55;rc(g,x+1+Math.round(34*prog),y+1,34-Math.round(34*prog),ih2,'#000');g.globalAlpha=1;rc(g,x+1,y+IH-3,Math.round(34*prog),2,'#f0d070');}
   if(state==='ready'&&(t*3|0)%2===0){const yy=y+Math.round((IH-8)/2);rc(g,x+1,yy,34,8,'rgba(0,0,0,.6)');txt('HOTOVO',x+18,yy,7,'#90e070','center');}
