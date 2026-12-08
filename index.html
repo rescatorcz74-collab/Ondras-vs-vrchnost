@@ -291,6 +291,9 @@ function genMap(){
       for(let k2=0;k2<4;k2++){const nx=x+DX[k2],ny=y+DY[k2];if(nx>=0&&ny>=0&&nx<MW&&ny<MH&&ter[ny*MW+nx]===T.FOREST&&rnd()<.6)ter[ny*MW+nx]=T.GRASS;}}}};
   road([[19,17],[20,22],[22,28],[25,34],[30,39],[38,41],[43,41]]);
   road([[19,5],[22,10],[29,16],[37,18],[45,22],[50,29],[51,35]]);
+  // brody přes celou šíři potoka (jinak by šikmá cesta nechala vodu u kraje)
+  for(let pass=0;pass<2;pass++)for(let i=0;i<MW*MH;i++){if(ter[i]!==T.FORD)continue;const x=i%MW,y=(i/MW)|0;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=MW||ny>=MH)continue;const j=ny*MW+nx;if(ter[j]===T.WATER&&dy===0)ter[j]=T.FORD;}}
   // naleziště stříbra
   const ore=(cx,cy,r)=>{for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=Math.hypot(x-cx,(y-cy)*1.15);const i=y*MW+x;
     if(d<r+1.5&&ter[i]===T.FOREST)ter[i]=T.GRASS;
@@ -382,9 +385,10 @@ function oreLevel(a){return a<=0?0:a<120?1:a<300?2:3;}
 const tAt=(x,y)=>ter[Math.min(MH-1,Math.max(0,Math.floor(y)))*MW+Math.min(MW-1,Math.max(0,Math.floor(x)))];
 function pickR(r,t,X,Y){t+=(BAY[(Y&3)*4+(X&3)]/16-.47)/r.length;return r[Math.max(0,Math.min(r.length-1,Math.floor(t*r.length)))];}
 // textury terénu z PixelLabu (kosočtverce 64×32, navazují bez švů)
-let PXT=null;const PXROCKS=[];const PXTN={[T.GRASS]:'grass',[T.FOREST]:'forest',[T.ROCK]:'rock',[T.MOUNT]:'mount',[T.ROAD]:'road',[T.WATER]:'water',[T.ORE]:'ore',[T.FORD]:'ford'};
+let PXT=null;const PXROCKS=[],PXWSTONE=[];const PXTN={[T.GRASS]:'grass',[T.FOREST]:'forest',[T.ROCK]:'rock',[T.MOUNT]:'mount',[T.ROAD]:'road',[T.WATER]:'water',[T.ORE]:'ore',[T.FORD]:'ford'};
 (function(){const names=[...new Set(Object.values(PXTN))],tmp={},RK=['a','b','c','d'];let n=0,bad=0,rk=0;
   for(const r of RK){const im=new Image();im.onload=()=>{PXROCKS.push(im);rk++;};im.src='px/rk_'+r+'.png';}
+  for(const r of ['a','b']){const im=new Image();im.onload=()=>{PXWSTONE.push(im);};im.src='px/ws_'+r+'.png';}
   for(const nm of names){const im=new Image();im.onload=()=>{const c=mk(64,32),x=c.getContext('2d');x.drawImage(im,0,0);tmp[nm]=x.getImageData(0,0,64,32).data;
     if(++n===names.length&&!bad){const go=(tries)=>{if(rk<RK.length&&tries>0){setTimeout(()=>go(tries-1),100);return;}PXT={};for(const k in PXTN)PXT[k]=tmp[PXTN[k]];try{if(G&&TERR){TERRQ={y:0};}}catch(e){}};go(30);}};im.onerror=()=>{bad++;};im.src='px/tx_'+nm+'.png';}})();
 function texCol(t,px,py){const d=PXT[t];if(!d)return null;const [fx,fy]=unIsoP(px+.5,py+.5);let lu=fx-Math.floor(fx),lv=fy-Math.floor(fy);
@@ -436,6 +440,7 @@ function tileDetail(c,tx,ty){
     if(R()<.3){const [a,b]=pt(.2);P(a,b,3,2,'#8a3020');P(a+1,b-1,1,1,'#e8e0d0');}}
   if(t===T.ROCK&&!PXT){for(let k=0;k<3;k++){const [a,b]=pt(.15),w=3+(R()*4|0);P(a,b+1,w+1,2,'#3e4148');P(a,b,w,2,'#727680');P(a,b,w-1,1,'#9a9ea7');}
     if(R()<.5){let [a,b]=pt(.2);for(let s=0;s<9;s++){P(a,b,1,1,'#3a3d44');P(a+1,b,1,1,'#7a7e87');a+=R()<.5?1:-1;b+=R()<.65?1:0;}}}
+  if(t===T.WATER&&PXT&&PXWSTONE.length&&R()<.38){const [a,b]=pt(.22),im=PXWSTONE[R()*PXWSTONE.length|0];c.drawImage(im,Math.round(a-im.width/2),Math.round(b-im.height*.6));}
   if(t===T.MOUNT&&PXT&&PXROCKS.length){const n=R()<.3?0:R()<.8?1:2;for(let k=0;k<n;k++){const [a,b]=pt(.25),im=PXROCKS[R()*PXROCKS.length|0];c.drawImage(im,Math.round(a-im.width/2),Math.round(b-im.height*.8));}}
   else if(t===T.MOUNT){for(let k=0;k<3;k++){const [a,b]=pt(.2),r=4+(R()*7|0);boulder(c,Math.round(a),Math.round(b),r,ty<6?'#8a8f99':'#6b7079');
       if(ty<6){P(a-r+2,b-r,r,2,'#e8eef6');P(a-r+3,b-r+2,r-2,1,'#b8c4d4');}}}
@@ -1941,7 +1946,7 @@ function drawGame(t){
   const vt=[];const s0=Math.max(0,Math.floor((CY-IOY-40)/ITH)),s1=Math.min(MW+MH-2,Math.ceil((CY+VHh-IOY+40)/ITH));
   for(let sd=s0;sd<=s1;sd++)for(let tx=Math.max(0,sd-MH+1);tx<=Math.min(MW-1,sd);tx++){const ty=sd-tx,xx=IOX+(tx-ty)*ITW-CX;if(xx<-40||xx>VWh+40)continue;vt.push(ty*MW+tx);}
   for(const i of vt){if(!explored[i])continue;const tt=ter[i];const [sx,sy]=scrT((i%MW)+.5,((i/MW)|0)+.5);
-    if(tt===T.WATER||tt===T.FORD){for(let k=0;k<3;k++){const ph=(t*.45+hash2(i,k))%1;g.globalAlpha=Math.sin(ph*Math.PI)*.7;rc(g,sx-16+(hash2(k,i)*26|0)+Math.round(ph*6),sy-7+(hash2(i+3,k)*13|0),4,1,'#9ac0e8');}g.globalAlpha=1;}
+    if(tt===T.WATER||tt===T.FORD){for(let k=0;k<4;k++){const ph=(t*.7+hash2(i,k))%1;g.globalAlpha=Math.sin(ph*Math.PI)*.8;const fx=sx-14+(hash2(k,i)*24|0)-Math.round(ph*12),fy=sy-6+(hash2(i+3,k)*11|0)+Math.round(ph*6);rc(g,fx,fy,3,1,'#f0fcff');rc(g,fx+2,fy-1,2,1,'#c8eef8');}g.globalAlpha=1;}
     if(tt===T.ORE&&oreA[i]>0){const ph=(t*1.3+hash2(i,9)*7)%3;if(ph<.35){const a=Math.sin(ph/.35*Math.PI);g.globalAlpha=a;const gx=sx-12+(hash2(i,1)*24|0),gy=sy-6+(hash2(i,2)*10|0);rc(g,gx,gy-2,1,5,'#ffffff');rc(g,gx-2,gy,5,1,'#ffffff');g.globalAlpha=1;}}}
   for(const tr of G.traps)if(tr.team===0){const [sx,sy]=scrT((tr.i%MW)+.5,((tr.i/MW)|0)+.5);for(let r=-5;r<=5;r++){const w=Math.round(12*(1-Math.abs(r)/6));rc(g,sx-w,sy+r,w*2,1,'#1a120a');}for(let k=0;k<4;k++){rc(g,sx-8+k*5,sy-4,1,6,'#8a6440');rc(g,sx-8+k*5,sy-4,1,1,'#c8a070');}}
   // objekty podle hloubky
@@ -2007,7 +2012,7 @@ function drawGame(t){
   const cornersH=(x,y,w,h,c)=>{const L=5;for(const [a,b2,cw,ch] of [[x,y,L,2],[x,y,2,L],[x+w-L,y,L,2],[x+w-2,y,2,L],[x,y+h-2,L,2],[x,y+h-L,2,L],[x+w-L,y+h-2,L,2],[x+w-2,y+h-L,2,L]]){rc(g,a+1,b2+1,cw,ch,'rgba(0,0,0,.6)');rc(g,a,b2,cw,ch,c);}};
   const hpH=(x,y,w,r)=>{r=clamp(r,0,1);rc(g,x-1,y-1,w+2,5,'#0a0806');rc(g,x,y,Math.max(1,Math.round(w*r)),3,r>.5?'#48d048':r>.25?'#e8c838':'#e83838');rc(g,x,y,Math.max(1,Math.round(w*r)),1,'rgba(255,255,255,.35)');};
   for(const ob of objs){
-    if(ob.k===0){const b=ob.o,[x0,y0,w,h]=ob.img.bbox,top=ob.by+y0;if(G.selB===b){const [l1x,l1y]=scrT(b.tx,b.ty+b.h),[l2x,l2y]=scrT(b.tx+b.w,b.ty);diamondOutline(b.tx,b.ty,b.w,b.h,'#ffffff');hpH(ob.bx+x0+8,top-8,w-16,b.hp/b.maxhp);}
+    if(ob.k===0){const b=ob.o,[x0,y0,w,h]=ob.img.bbox,top=ob.by+y0;if(G.selB===b){const [l1x,l1y]=scrT(b.tx,b.ty+b.h),[l2x,l2y]=scrT(b.tx+b.w,b.ty);hpH(ob.bx+x0+8,top-8,w-16,b.hp/b.maxhp);}
       else if(b.repair&&b.team===0)hpH(ob.bx+x0+8,top-8,w-16,b.hp/b.maxhp);
       if(b.repair&&b.team===0){const lx=(ob.bx+x0+w/2)/HZ,ly=(top-8)/HZ;txt(`${Math.floor(b.hp/b.maxhp*100)} %`,lx+5,ly-9,7,b.noCash?'#f08060':'#f0e4c8','left');
         const hx=Math.round(ob.bx+x0+w/2-12),hy=Math.round(top-24),ph=(t*3.6)%1<.5;rc(g,hx+6,hy+4-(ph?2:0),2,12,'#7a5230');rc(g,hx,hy-(ph?2:0),14,5,'#9aa0aa');rc(g,hx,hy-(ph?2:0),14,1,'#d8dce2');if(!ph){rc(g,hx-3,hy+14,2,2,'#f0c040');rc(g,hx+15,hy+13,2,2,'#f0c040');}}
