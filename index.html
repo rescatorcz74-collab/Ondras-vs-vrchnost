@@ -165,6 +165,7 @@ function sfx(k,o={}){
     case 'b_fire':noise(0,.7,500,.12,'lowpass',.7);for(let i=0;i<9;i++)noise(Math.random()*.6,.02,rnd(2000,5000),.18,'bandpass',2);break;
     case 'b_cave':noise(0,.9,300,.14,'lowpass',.8,180);for(let i=0;i<6;i++)noise(Math.random()*.6,.02,rnd(2000,4500),.12,'bandpass',2);break;
     case 'b_mill':tone(68,0,.55,'sawtooth',.05,58);tone(92,.25,.4,'sawtooth',.035,80);noise(0,.9,600,.1,'lowpass',.6,1200);break;
+    case 'b_anvil':for(const q of [0,.3,.48]){tone(1320,q,.42,'triangle',.11);tone(1320*2.76,q,.3,'sine',.05);tone(1320*5.4,q,.18,'sine',.03);noise(q,.03,3500,.16,'highpass');}noise(.7,.5,600,.07,'bandpass',.8,300);break;
     case 'b_smith':for(const q of [0,.22,.44]){tone(1750,q,.18,'triangle',.1);tone(2650,q,.12,'sine',.05);noise(q,.03,4000,.12,'highpass');}break;
     case 'b_coins':for(let i=0;i<7;i++){const q=Math.random()*.45;tone(rnd(3000,4600),q,.09,'sine',.05);}break;
     case 'b_drum':for(const q of [0,.12,.24,.3,.42,.6]){noise(q,.12,220,.3,'lowpass',.8);tone(95,q,.12,'sine',.18,60);}break;
@@ -205,11 +206,49 @@ const BDEF={
   refinery:{n:{z:'Tavírna',k:'Mincovna'},w:3,h:2,hp:520,cost:350,time:16,pw:-30,sight:4},
   barracks:{n:{z:'Koliba',k:'Kasárna'},w:2,h:2,hp:380,cost:200,time:12,pw:-20,sight:4},
   stable:{n:{z:'Konírna',k:'Stáj'},w:3,h:2,hp:420,cost:300,time:15,pw:-25,sight:4,phase:2},
-  outpost:{n:{z:'Hláska',k:'Hláska'},w:2,h:2,hp:300,cost:250,time:13,pw:-30,sight:8,phase:2}
+  outpost:{n:{z:'Hláska',k:'Hláska'},w:2,h:2,hp:300,cost:250,time:13,pw:-30,sight:8,phase:2},
+  smith:{n:{z:'Lesní kovárna',k:'Zbrojnice'},w:2,h:2,hp:400,cost:300,time:14,pw:-25,sight:4,phase:2}
 };
 const PRODUCER={povoz:'refinery',valaska:'barracks',pytlak:'barracks',drab:'barracks',musket:'barracks',zved:'stable',kyrys:'stable'};
 const ROSTER={z:['povoz','valaska','pytlak','zved'],k:['povoz','drab','musket','kyrys']};
-const BLIST=['slab','power','refinery','barracks','stable','outpost'];
+const BLIST=['slab','power','refinery','barracks','stable','outpost','smith'];
+// ---------- Kovárna / zbrojnice: vylepšení ----------
+const UPG={
+  z:[{id:'atk1',n:'Kalené valašky',d:'Ogaři a Ondráš +20 % útok',cost:80,time:20,ic:'atk'},
+     {id:'atk2',n:'Lité olověné kule',d:'Pytláci +20 % útok a větší dostřel',cost:150,time:30,req:'atk1',ic:'atk'},
+     {id:'def1',n:'Kožené kabanice',d:'Pěší +15 % životů',cost:80,time:20,ic:'def'},
+     {id:'def2',n:'Široké okované opasky',s:'Okované opasky',d:'Pěší dalších +15 % životů',cost:150,time:30,req:'def1',ic:'def'},
+     {id:'spec',n:'Horské podkovy',d:'Zvědové a povozy +20 % rychlost',cost:120,time:25,ic:'spec'}],
+  k:[{id:'atk1',n:'Broušené halapartny',d:'Drábi +25 % útok',cost:120,time:25,ic:'atk'},
+     {id:'atk2',n:'Jemný střelný prach',d:'Mušketýři nabíjejí o 20 % rychleji',cost:200,time:40,req:'atk1',ic:'atk'},
+     {id:'def1',n:'Kované kyrysy',d:'Kyrysníci +25 % životů',cost:120,time:25,ic:'def'},
+     {id:'def2',n:'Plechem vyztužené kabáty',s:'Vyztužené kabáty',d:'Pěší +20 % životů',cost:200,time:40,req:'def1',ic:'def'},
+     {id:'spec',n:'Bajonety',d:'Mušketýři zblízka bodají bajonetem',cost:150,time:30,ic:'spec'}]
+};
+function upgDef(side,id){return UPG[side].find(u=>u.id===id);}
+function hasUpg(team,id){return !!(G.upg&&G.upg[team]&&G.upg[team][id]);}
+function isFootT(t){return DEF[t].cls==='foot';}
+function dmgMul(u){const t=u.type,z=u.side==='z';let m=1;
+  if(z){if(hasUpg(u.team,'atk1')&&(t==='valaska'||t==='ondras'))m*=1.2;if(hasUpg(u.team,'atk2')&&t==='pytlak')m*=1.2;}
+  else if(hasUpg(u.team,'atk1')&&t==='drab')m*=1.25;return m;}
+function cdMul(u){return u.side==='k'&&u.type==='musket'&&hasUpg(u.team,'atk2')?.8:1;}
+function rngAdd(u){return u.side==='z'&&u.type==='pytlak'&&hasUpg(u.team,'atk2')?.5:0;}
+function spdMul(u){return u.side==='z'&&(u.type==='zved'||u.type==='povoz')&&hasUpg(u.team,'spec')?1.2:1;}
+function hpMul(team,type){const z=G.sides[team]==='z';let m=1;
+  if(z){if(isFootT(type)){if(hasUpg(team,'def1'))m+=.15;if(hasUpg(team,'def2'))m+=.15;}}
+  else{if(type==='kyrys'&&hasUpg(team,'def1'))m+=.25;if(isFootT(type)&&hasUpg(team,'def2'))m+=.2;}return m;}
+function hasBayonet(u){return u.side==='k'&&u.type==='musket'&&hasUpg(u.team,'spec');}
+function upgState(team,id){const side=G.sides[team];if(hasUpg(team,id))return 'done';
+  for(const b of G.blds)if(b.team===team&&b.type==='smith'&&b.q.some(q=>q.kind==='r'&&q.type===id))return 'queued';
+  const d=upgDef(side,id);if(d.req&&upgState(team,d.req)==='none')return 'locked';return 'none';}
+function enqueueUpg(team,id){const b=G.blds.find(b=>b.team===team&&b.type==='smith'&&!(b.built<1));if(!b)return false;
+  if(upgState(team,id)!=='none')return false;const d=upgDef(G.sides[team],id);if(b.q.length>=5||G.cr[team]<d.cost)return false;
+  G.cr[team]-=d.cost;b.q.push({type:id,kind:'r',p:0});return true;}
+function applyUpg(team,id){G.upg[team][id]=true;
+  for(const u of G.units)if(u.team===team&&u.hp>0&&!u.dead){const nm=DEF[u.type].hp*hpMul(team,u.type);if(nm!==u.maxhp){u.hp*=nm/u.maxhp;u.maxhp=Math.round(nm);}}}
+function upgSummary(u){const p=[],dm=dmgMul(u),hm=hpMul(u.team,u.type);
+  if(dm>1)p.push(`útok+${Math.round((dm-1)*100)}%`);if(hm>1)p.push(`život+${Math.round((hm-1)*100)}%`);
+  if(cdMul(u)<1)p.push('rychlé nabíjení');if(rngAdd(u)>0)p.push('dostřel+');if(spdMul(u)>1)p.push('rychlost +20 %');if(hasBayonet(u))p.push('bajonet');return p;}
 function bname(type,side){return BDEF[type].n[side];}
 
 // ---------- Texty briefingů (autor: George) ----------
@@ -246,8 +285,8 @@ const CAMP={
 const T={GRASS:0,FOREST:1,ROCK:2,MOUNT:3,ROAD:4,WATER:5,ORE:6,FORD:7};
 let ter,oreA,oreMax,slab,bOcc,explored,vis,FIELDS=[];
 const LAYOUT={
-  z:{yard:[10,9],power:[6,9],power2:[14,6],refinery:[13,13],barracks:[6,13],stable:[7,5],units:[10,14],rally:[20,19]},
-  k:{yard:[51,44],power:[56,42],power2:[46,42],refinery:[49,48],barracks:[56,46],stable:[55,49],units:[50,41],rally:[44,38]}
+  z:{yard:[10,9],power:[6,9],power2:[14,6],refinery:[13,13],barracks:[6,13],stable:[7,5],units:[10,14],rally:[20,19],smith:[16,9]},
+  k:{yard:[51,44],power:[56,42],power2:[46,42],refinery:[49,48],barracks:[56,46],stable:[55,49],units:[50,41],rally:[44,38],smith:[45,46]}
 };
 // zřícenina hradu na mapě (jen kulisa, nedá se do ní vstoupit)
 let BLOCK=new Uint8Array(1);const RUIN={cx:59.5,cy:5,rx:2.5,ry:2.5,ox:162,oy:154.5,img:null,shadow:null};
@@ -699,7 +738,7 @@ function getSprite(type,side,dir,frame,full,atk){
 function dir8(dx,dy){const sx=dx-dy,sy=(dx+dy)*.5;if(Math.abs(sx)+Math.abs(sy)<1e-4)return null;return ((Math.round(Math.atan2(sy,sx)/(Math.PI/4))%8)+8)%8;}
 
 // ---------- Grafika z PixelLabu (jednotky, povozy, budovy) ----------
-const PXM={"units":{"valaska":{"w":68,"h":68,"feet":58,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"pytlak":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"ondras":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"drab":{"w":68,"h":68,"feet":57,"tall":47,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"musket":{"w":68,"h":68,"feet":57,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"zved":{"w":92,"h":92,"feet":83,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}},"kyrys":{"w":92,"h":92,"feet":84,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}}},"bld":{"yard_z":{"org":[88,83],"baseY":156,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_z":{"org":[80,67],"baseY":137,"anc":{"flags":[],"wins":[],"smoke":[[80,42]],"fire":[],"vents":[[66,72],[96,84],[50,92]],"hub":null}},"refinery_z":{"org":[88,78],"baseY":166,"anc":{"flags":[],"wins":[],"smoke":[[126,16]],"fire":[],"vents":[],"hub":null}},"stable_z":{"org":[89,78],"baseY":167,"anc":{"flags":[],"wins":[],"smoke":[[143,4]],"fire":[],"vents":[],"hub":null}},"outpost_z":{"org":[79,146],"baseY":211,"anc":{"flags":[[66,8]],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"yard_k":{"org":[88,117],"baseY":192,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_k":{"org":[79,129],"baseY":194,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":[54,66]}},"refinery_k":{"org":[88,100],"baseY":188,"anc":{"flags":[],"wins":[],"smoke":[[86,34]],"fire":[],"vents":[],"hub":null}},"barracks_k":{"org":[80,97],"baseY":168,"anc":{"flags":[],"wins":[],"smoke":[[90,16]],"fire":[],"vents":[],"hub":null}},"stable_k":{"org":[88,73],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"outpost_k":{"org":[78,149],"baseY":218,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"barracks_z":{"org":[82,83],"baseY":152,"anc":{"flags":[],"wins":[[80,101]],"smoke":[],"fire":[],"vents":[],"hub":null}}},"wagon":{"povoz_z":{"w":97,"h":97,"feet":84,"frames":8},"povoz_k":{"w":97,"h":97,"feet":88,"frames":8}}};
+const PXM={"units":{"valaska":{"w":68,"h":68,"feet":58,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"pytlak":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"ondras":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"drab":{"w":68,"h":68,"feet":57,"tall":47,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"musket":{"w":68,"h":68,"feet":57,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"zved":{"w":92,"h":92,"feet":83,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}},"kyrys":{"w":92,"h":92,"feet":84,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}}},"bld":{"yard_z":{"org":[88,83],"baseY":156,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_z":{"org":[80,67],"baseY":137,"anc":{"flags":[],"wins":[],"smoke":[[80,42]],"fire":[],"vents":[[66,72],[96,84],[50,92]],"hub":null}},"refinery_z":{"org":[88,78],"baseY":166,"anc":{"flags":[],"wins":[],"smoke":[[126,16]],"fire":[],"vents":[],"hub":null}},"stable_z":{"org":[89,78],"baseY":167,"anc":{"flags":[],"wins":[],"smoke":[[143,4]],"fire":[],"vents":[],"hub":null}},"outpost_z":{"org":[79,146],"baseY":211,"anc":{"flags":[[66,8]],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"yard_k":{"org":[88,117],"baseY":192,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_k":{"org":[79,129],"baseY":194,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":[54,66]}},"refinery_k":{"org":[88,100],"baseY":188,"anc":{"flags":[],"wins":[],"smoke":[[86,34]],"fire":[],"vents":[],"hub":null}},"barracks_k":{"org":[80,97],"baseY":168,"anc":{"flags":[],"wins":[],"smoke":[[90,16]],"fire":[],"vents":[],"hub":null}},"stable_k":{"org":[88,73],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"outpost_k":{"org":[78,149],"baseY":218,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"barracks_z":{"org":[82,83],"baseY":152,"anc":{"flags":[],"wins":[[80,101]],"smoke":[],"fire":[],"vents":[],"hub":null}},"smith_z":{"org":[79,93],"baseY":163,"anc":{"flags":[],"wins":[],"smoke":[[107,20]],"fire":[],"vents":[],"hub":null}},"smith_k":{"org":[80,92],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[[50,6]],"fire":[],"vents":[],"hub":null}}},"wagon":{"povoz_z":{"w":97,"h":97,"feet":84,"frames":8},"povoz_k":{"w":97,"h":97,"feet":88,"frames":8}}};
 const PX={ready:false,img:{}};
 (function(){const L=[...Object.keys(PXM.units),...Object.keys(PXM.wagon),...Object.keys(PXM.bld).map(k=>'b_'+k)];let n=0,bad=0;
   const done=()=>{if(n+bad<L.length||bad)return;PX.ready=true;for(const q in BIMG)delete BIMG[q];for(const q in SPRC)delete SPRC[q];for(const q in ICONS)delete ICONS[q];};
@@ -1266,7 +1305,7 @@ function newGame(side){
   G={side,aiSide:ai,sides:[side,ai],t:0,phase:1,cr:[1200,1600],units:[],blds:[],fx:[],traps:[],rubble:new Set(),
     sel:[],selB:null,cam:{x:0,y:0},placing:null,tab:'b',msg:null,goalT:0,speed:1,formation:[false,false],
     stats:{mined:[0,0],lost:[0,0],killed:[0,0]},alertT:-99,fullT:-99,powT:-99,nextId:1,lastClick:{t:0,id:0},
-    ai:{tick:0,nextWave:200,wave:0,alert:null,amb:new Set()},visT:0,mmT:0};
+    ai:{tick:0,nextWave:200,wave:0,alert:null,amb:new Set()},visT:0,mmT:0,upg:[{},{}]};
   genMap();bOcc=new Array(MW*MH).fill(null);explored=new Uint8Array(MW*MH);vis=new Uint8Array(MW*MH);
   const pl=LAYOUT[side],al=LAYOUT[ai];
   addB('yard',0,pl.yard);
@@ -1309,7 +1348,7 @@ function freeTileNear(tx,ty,cls,maxR=7){
 }
 function makeUnit(type,team,i){
   const d=DEF[type];
-  const u={id:G.nextId++,type,team,side:G.sides[team],x:(i%MW)*16+8,y:((i/MW)|0)*16+8,hp:d.hp,maxhp:d.hp,order:'idle',tgt:null,path:null,cool:0,d8:team===0?1:5,walk:0,lastAtk:-99,lastHit:-99,scan:Math.random()*.3,repath:0,slow:0,dest:-1,after:null,lastTile:i};
+  const u={id:G.nextId++,type,team,side:G.sides[team],x:(i%MW)*16+8,y:((i/MW)|0)*16+8,hp:Math.round(d.hp*hpMul(team,type)),maxhp:Math.round(d.hp*hpMul(team,type)),order:'idle',tgt:null,path:null,cool:0,bcool:0,d8:team===0?1:5,walk:0,lastAtk:-99,lastHit:-99,scan:Math.random()*.3,repath:0,slow:0,dest:-1,after:null,lastTile:i};
   u.home={x:u.x,y:u.y};
   if(d.harv){u.st='toOre';u.cargo=0;u.wait=0;u.ore=-1;}
   G.units.push(u);return u;
@@ -1354,8 +1393,8 @@ function findEnemy(u,r){
 
 // ---------- Boj ----------
 function fire(u,t){
-  const d=DEF[u.type];const ambush=isHidden(u);u.cool=d.cd*(.9+Math.random()*.2);u.lastAtk=G.t;
-  let dmg=d.dmg*(.85+Math.random()*.3);
+  const d=DEF[u.type];const ambush=isHidden(u);u.cool=d.cd*cdMul(u)*(.9+Math.random()*.2);u.lastAtk=G.t;
+  let dmg=d.dmg*dmgMul(u)*(.85+Math.random()*.3);
   if(ambush){dmg*=2;if(u.team===0&&G.t-(G.ambT||-99)>20){G.ambT=G.t;msg('Přepad ze zálohy!','#90e070');}}
   if(d.vsInf&&!isB(t)&&DEF[t.type].inf)dmg*=d.vsInf;
   if(isB(t))dmg*=d.ranged?.6:.85;
@@ -1367,6 +1406,8 @@ function fire(u,t){
   G.fx.push({k:'spark',x:tx,y:ty,life:.18,t:0});
   damage(t,dmg,u);
 }
+function stab(u,t){u.bcool=1.0*(.9+Math.random()*.2);u.lastAtk=G.t;{const dd=dir8(t.x-u.x,t.y-u.y);if(dd!=null)u.d8=dd;}
+  sfxAt('blade',u);G.fx.push({k:'spark',x:t.x,y:t.y,life:.18,t:0});damage(t,10*(.85+Math.random()*.3),u);}
 function sfxAt(k,e,o={}){if(!G||!(e.team===0||vis[tidx(e)]))return;const [ix,iy]=wIso(e.x,e.y),sx=ix-G.cam.x,sy=iy-G.cam.y,on=sx>-48&&sx<VW*HZ+48&&sy>-48&&sy<VH*HZ+48;sfx(k,{...o,pan:clamp((sx-VW*HZ/2)/(VW*HZ/2),-1,1)*.8,vol:on?1:.35});}
 function damage(t,dmg,src){
   if(!isB(t)){const d=DEF[t.type];if(d.formation&&G.formation[t.team]&&G.units.some(o=>o!==t&&o.team===t.team&&o.type==='drab'&&Math.abs(o.x-t.x)<22&&Math.abs(o.y-t.y)<22))dmg*=.75;}
@@ -1385,7 +1426,7 @@ function moveAlong(u,dt){
   const d=DEF[u.type],i=u.path[0];
   if(!passable(i,d.cls)){u.path=null;return true;}
   const tx=(i%MW)*16+8,ty=((i/MW)|0)*16+8,dx=tx-u.x,dy=ty-u.y,dist=Math.hypot(dx,dy);
-  const ct=tidx(u);const sp=d.spd*speedMul(ter[ct],d.cls)*(u.slow>0?.5:1);
+  const ct=tidx(u);const sp=d.spd*spdMul(u)*speedMul(ter[ct],d.cls)*(u.slow>0?.5:1);
   if(u.path.length>1&&dist<20&&d.cls!=='wagon'){const j=u.path[1],jx=(j%MW)*16+8,jy=((j/MW)|0)*16+8;if(lineFree(u.x,u.y,jx,jy,d.cls)){u.path.shift();return moveAlong(u,dt);}}
   if(dist>.5){const ta=Math.atan2((dx+dy)*.5,dx-dy);if(u.ha==null)u.ha=ta;let df=ta-u.ha;while(df>Math.PI)df-=2*Math.PI;while(df<-Math.PI)df+=2*Math.PI;
     u.ha+=df*Math.min(1,dt*(d.cls==='foot'?16:9));u.d8=((Math.round(u.ha/(Math.PI/4))%8)+8)%8;}
@@ -1413,7 +1454,7 @@ function nudge(u,dx,dy){const nx=u.x+dx,ny=u.y+dy,i=tileXY(nx,ny);if(i>=0&&passa
 // ---------- Aktualizace jednotky ----------
 function updUnit(u,dt){
   const d=DEF[u.type];
-  if(u.cool>0)u.cool-=dt;if(u.slow>0)u.slow-=dt;
+  if(u.cool>0)u.cool-=dt;if(u.bcool>0)u.bcool-=dt;if(u.slow>0)u.slow-=dt;
   if(d.regen&&u.hp<u.maxhp&&G.t-u.lastHit>4)u.hp=Math.min(u.maxhp,u.hp+d.regen*dt);
   if(d.harv){updHarv(u,dt);return;}
   if(d.hero){
@@ -1425,8 +1466,8 @@ function updUnit(u,dt){
   if(!u.tgt&&u.order!=='move'){u.scan-=dt;if(u.scan<=0){u.scan=.35+Math.random()*.2;
     const r=(u.order==='ambush'?2.6:d.sight+.5)*16;const e=findEnemy(u,r);if(e){u.tgt=e;u.path=null;u.repath=0;}}}
   if(u.tgt){
-    const t=u.tgt,dist=distTo(u,t),rng=d.rng*16+(isB(t)?3:0);
-    if(dist<=rng){u.path=null;if(u.cool<=0)fire(u,t);return;}
+    const t=u.tgt,dist=distTo(u,t),rng=(d.rng+rngAdd(u))*16+(isB(t)?3:0);
+    if(dist<=rng){u.path=null;if(!isB(t)&&dist<=21&&hasBayonet(u)){if(u.bcool<=0)stab(u,t);return;}if(u.cool<=0)fire(u,t);return;}
     if((u.order==='idle'||u.order==='ambush')&&Math.hypot(u.x-u.home.x,u.y-u.home.y)>7*16){
       u.tgt=null;u.path=findPath(tidx(u),tileXY(u.home.x,u.home.y),d.cls);return;}
     u.repath-=dt;if(!u.path||u.repath<=0){u.repath=.7+Math.random()*.3;u.path=findPath(tidx(u),targetTile(t),d.cls);}
@@ -1499,9 +1540,10 @@ function enqueueUnit(team,type){
 function updProd(dt){
   for(const b of G.blds){
     if(!b.q.length)continue;const it=b.q[0];
-    const time=it.kind==='b'?BDEF[it.type].time:DEF[it.type].time;
+    const time=it.kind==='b'?BDEF[it.type].time:it.kind==='r'?upgDef(b.side,it.type).time:DEF[it.type].time;
     it.p+=dt*powerFactor(b.team)/time;
     if(it.p>=1){
+      if(it.kind==='r'){b.q.shift();applyUpg(b.team,it.type);if(b.team===0){msg('Kovárna: '+upgDef(b.side,it.type).n+' – hotovo! '+upgDef(b.side,it.type).d+'.','#90e070');sfx('done');}continue;}
       if(it.kind==='b'){b.q.shift();b.ready=it.type;if(b.team===0){msg('Stavba dokončena: '+bname(it.type,G.side)+'. Umísti ji.');sfx('done');}}
       else{const u=spawnUnitFrom(it.type,b.team,b);if(!u){it.p=.99;continue;}b.q.shift();
         if(b.team===0){msg(DEF[it.type].name+' – připraveni!');sfx('done');}}
@@ -1575,6 +1617,10 @@ function aiUpdate(dt){
   const ref=myB.find(b=>b.type==='refinery');
   if(ref&&!myU.some(u=>u.type==='povoz')&&!ref.q.length)enqueueUnit(1,'povoz');
   for(const b of myB){if(b.hp<b.maxhp*.5&&G.cr[1]>150)b.repair=true;}
+  // kovárna: vylepšení kupuje po jednom, jen když má rezervu
+  if(G.phase===2){const smb=myB.find(b=>b.type==='smith'&&!(b.built<1));if(smb&&!smb.q.length&&G.t>=(A.upgT||0)){
+    const order=side==='z'?['def1','atk1','spec','atk2','def2']:['atk1','def1','def2','spec','atk2'];
+    for(const id of order){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+250){enqueueUpg(1,id);A.upgT=G.t+75;}break;}}}
   const army=myU.filter(u=>!DEF[u.type].harv&&!DEF[u.type].hero);
   const bar=myB.find(b=>b.type==='barracks'),st=myB.find(b=>b.type==='stable');
   const cap=G.phase===1?6:11;const queued=(bar?bar.q.length:0)+(st?st.q.length:0);
@@ -1708,7 +1754,7 @@ function advanceBrief(){
   if(brief.i>=brief.screens.length){
     const C=CAMP[G.side];scene='game';playMusic(C.loop);
     if(brief.kind==='intro'){msg(C.goal,'#f0d070');G.goalT=G.t;}
-    else{G.phase=2;G.formation=[G.side==='k',G.aiSide==='k'];msg(C.unlock,'#90e070');G.goalT=G.t;}
+    else{G.phase=2;G.formation=[G.side==='k',G.aiSide==='k'];{const sp=LAYOUT[G.aiSide].smith;if(!G.blds.some(b=>b.team===1&&b.type==='smith')&&!bOcc[sp[1]*MW+sp[0]])addB('smith',1,sp);G.ai.upgT=G.t+90;}msg(C.unlock,'#90e070');G.goalT=G.t;}
     brief=null;
   }
 }
@@ -1795,7 +1841,7 @@ function worldClick(p,shift){
   G.sel=[];G.selB=null;
 }
 // zvuk, který budovu charakterizuje
-function bldSound(b){const k={yard_z:'b_cave',yard_k:'b_bell',power_z:'b_fire',power_k:'b_mill',refinery_z:'b_smith',refinery_k:'b_coins',barracks_z:'b_horn',barracks_k:'b_drum',stable_z:'horse',stable_k:'horse',outpost_z:'b_horn',outpost_k:'b_bell'}[b.type+'_'+b.side];sfx(k||'sel');}
+function bldSound(b){const k={yard_z:'b_cave',yard_k:'b_bell',power_z:'b_fire',power_k:'b_mill',refinery_z:'b_smith',refinery_k:'b_coins',barracks_z:'b_horn',barracks_k:'b_drum',stable_z:'horse',stable_k:'horse',outpost_z:'b_horn',outpost_k:'b_bell',smith_z:'b_anvil',smith_k:'b_anvil'}[b.type+'_'+b.side];sfx(k||'sel');}
 function boxSelect(x0,y0,x1,y1,shift){
   const ax=Math.min(x0,x1)*HZ,bx=Math.max(x0,x1)*HZ,ay=Math.min(y0,y1)*HZ,by=Math.max(y0,y1)*HZ;
   let s=G.units.filter(u=>{if(u.team!==0)return false;const [sx,sy]=scrW(u.x,u.y);return sx>=ax&&sx<=bx&&sy-12>=ay-8&&sy-12<=by;});
@@ -2241,7 +2287,7 @@ function drawPanel(t){
     const pw=d.pw||0;txt(pw>0?`Síla +${pw}`:pw<0?`Spotř. ${-pw}`:'Energie 0',X+38,iy+24,7,pw>0?'#90c0f0':'#a8a090');
     let st='V pořádku',sc='#90b878';
     if(b.built<1){st='Staví se';sc='#e0d080';}else if(b.ready){st='Umísti stavbu!';sc='#90e070';}
-    else if(b.q.length){const it=b.q[0];st=`${it.kind==='b'?bname(it.type,G.side):DEF[it.type].name} ${Math.floor(it.p*100)}%`;sc='#c8d4e4';}
+    else if(b.q.length){const it=b.q[0];st=`${it.kind==='b'?bname(it.type,G.side):it.kind==='r'?upgDef(b.side,it.type).n:DEF[it.type].name} ${Math.floor(it.p*100)}%`;sc='#c8d4e4';}
     else if(b.repair){st=b.noCash?'Chybí groše':'Opravuje se';sc=b.noCash?'#f08060':'#e0d080';}
     else if(b.slabFrac<1){st='Vlhne';sc='#e0c060';}
     else if(pct<100){st='Poškozená';sc='#f0a070';}
@@ -2256,6 +2302,8 @@ function drawPanel(t){
     if(d.harv){txt(`Náklad: ${Math.floor(u.cargo)}/500`,X+5,iy+22,7,'#c8d4e4');const st={toOre:'jede pro stříbro',harv:'těží',toRef:'veze náklad',unload:'vykládá',idle:'čeká',manual:'jede'}[u.st];txt(st||'',X+5,iy+30,7,'#a8a090');}
     else if(isHidden(u))txt('Skrytý v lese',X+5,iy+22,7,'#90c070');
     if(u.slow>0)txt('Zpomalen',X+40,iy+22,7,'#e0c060');
+    {const us=upgSummary(u),busy=d.harv||isHidden(u)||u.slow>0;if(us.length){const L=[''];for(const p of us){const c=L[L.length-1];if(c&&(c+', '+p).length>19)L.push(p);else L[L.length-1]=c?c+', '+p:p;}
+      const y0=busy?30:22;L.slice(0,busy?1:2).forEach((l,k)=>txt(fit(l,6,70),X+5,iy+y0+k*7,6,'#e0c070'));}}
   }else if(G.sel.length>1){
     txt(`Oddíl: ${G.sel.length}`,X+5,iy+1,8,'#f0e4c8');const cnt={};for(const u of G.sel)cnt[u.type]=(cnt[u.type]||0)+1;
     let k=0;for(const ty in cnt){if(k<3)txt(fit(`${cnt[ty]}× ${DEF[ty].name}`,7,70),X+5,iy+11+k*8,7,'#c8c0a0');k++;}
@@ -2271,11 +2319,36 @@ function drawPanel(t){
     if(G.sel.some(u=>u.type==='pytlak'))btn(X+53,iy+42,24,11,'Jáma',placeTrap,{size:7,tip:'Vlčí jáma · 25 grošů'});
     else if(G.sel.some(u=>u.type==='povoz'))btn(X+53,iy+42,24,11,'Domů',()=>{for(const u of G.sel)if(u.type==='povoz'){u.st='toRef';u.path=null;}},{size:7});
   }else if(!G.selB)btn(X+3,iy+42,36,11,'Vojsko',selectAllArmy,{size:7,tip:'Vybrat celé vojsko'});
+  const sm=G.selB&&G.selB.type==='smith'&&G.selB.team===0&&!(G.selB.built<1)?G.selB:null;
+  if(sm){drawUpgList(sm,X,t);return;}
   // záložky
   btn(X+3,120,36,11,'Stavby',()=>{G.tab='b';},{size:7,col:G.tab==='b'?(z?'#8a6040':'#5a6a90'):undefined});
   btn(X+41,120,36,11,'Vojsko',()=>{G.tab='u';},{size:7,col:G.tab==='u'?(z?'#8a6040':'#5a6a90'):undefined});
   const items=(G.tab==='b'?BLIST:ROSTER[G.side]).filter(unlocked);
-  items.forEach((it,k)=>{const x=X+3+(k%2)*38,y=134+Math.floor(k/2)*21;drawIcon(it,x,y,t);});
+  const ih=items.length>6?15:20;items.forEach((it,k)=>{const x=X+3+(k%2)*38,y=134+Math.floor(k/2)*(ih+1);drawIcon(it,x,y,t,ih);});
+}
+function upgIcon(kind,x,y,col){
+  if(kind==='atk'){rc(g,x+1,y+5,5,1,col);rc(g,x+5,y+1,1,1,col);rc(g,x+4,y+2,2,2,col);rc(g,x+3,y+3,1,1,col);rc(g,x+2,y+4,1,2,col);rc(g,x,y+6,2,1,'#8a6440');}
+  else if(kind==='def'){rc(g,x+1,y,5,1,col);rc(g,x,y+1,7,3,col);rc(g,x+1,y+4,5,1,col);rc(g,x+2,y+5,3,1,col);rc(g,x+3,y+6,1,1,col);rc(g,x+3,y+1,1,4,'rgba(0,0,0,.35)');}
+  else{if(G.side==='z'){rc(g,x+1,y+1,1,5,col);rc(g,x+5,y+1,1,5,col);rc(g,x+2,y,3,1,col);rc(g,x+1,y,1,1,col);rc(g,x+5,y,1,1,col);}else{rc(g,x+3,y,1,5,col);rc(g,x+2,y+5,3,1,col);rc(g,x+3,y+6,1,1,'#8a6440');}}}
+function drawUpgList(b,X,t){
+  const z=G.side==='z';
+  UPG[G.side].forEach((u,k)=>{const y=120+k*16,st=upgState(0,u.id),q=b.q.findIndex(e=>e.kind==='r'&&e.type===u.id);
+    const can=st==='none'&&G.cr[0]>=u.cost&&b.q.length<5;
+    const col=st==='done'?(z?'#3a5a28':'#2a4a3a'):st==='queued'?(z?'#8a6040':'#5a6a90'):undefined;
+    btn(X+3,y,74,15,'',()=>{if(st==='none'){if(enqueueUpg(0,u.id))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek grošů.':'Fronta je plná.','#ff7060');}}},
+      {size:7,col,tip:`${u.n} · ${u.d}`+(st==='done'?' · hotovo':st==='locked'?` · nejdřív ${upgDef(G.side,u.req).n}`:` · ${u.cost} gr., ${u.time} s`)});
+    const ink=st==='locked'?'#8a8070':st==='done'?'#c8f0b0':can||st==='queued'?'#f0e4c8':'#d0a090';
+    const nm=u.s||u.n;txt(fit(nm,nm.length>16?6:7,70),X+5,y+1,nm.length>16?6:7,ink);
+    upgIcon(u.ic,X+5,y+8,st==='locked'?'#7a7060':'#d8dce4');
+    let r,rc2='#c8c0a0';
+    if(st==='done'){r='Hotovo';rc2='#90e070';}
+    else if(st==='queued'){r=q===0?`Kuje se ${Math.floor(b.q[0].p*100)} %`:'Ve frontě';rc2='#e0d080';}
+    else if(st==='locked'){r='Nejdřív '+(upgDef(G.side,u.req).s||upgDef(G.side,u.req).n);rc2='#8a8070';}
+    else{r=`${u.cost} gr · ${u.time} s`;rc2=G.cr[0]>=u.cost?'#c8c0a0':'#d08070';}
+    txt(fit(r,6,60),X+14,y+8,6,rc2);
+    if(st==='queued'&&q===0){rc(g,X+4,y+14,72,1,'#101010');rc(g,X+4,y+14,Math.round(72*b.q[0].p),1,'#90e070');}
+  });
 }
 const ICONS={};
 function iconImg(it){
@@ -2286,7 +2359,7 @@ function iconImg(it){
   else{const sp=getSprite(it,G.side,1,0,true,false),s=Math.min(1,34/sp.feet);x.drawImage(sp,Math.round(34-sp.width*s/2),Math.round(36-sp.feet*s-1),Math.round(sp.width*s),Math.round(sp.height*s));}
   ICONS[key]=c;return c;
 }
-function drawIcon(it,x,y,t){
+function drawIcon(it,x,y,t,IH=20){
   const isBl=!!BDEF[it],team=0;
   let prod,cost,tip,state=null,prog=0,count=0;
   if(isBl){prod=yardOf(0);cost=BDEF[it].cost;tip=`${bname(it,G.side)} · ${cost} gr.`;
@@ -2311,12 +2384,12 @@ function drawIcon(it,x,y,t){
     else{for(let k=prod.q.length-1;k>=0;k--)if(prod.q[k].type===it){prod.q.splice(k,1);G.cr[0]+=cost;break;}}
     sfx('click');
   };
-  UI.btns.push({x,y,w:36,h:20,fn:onClick,rfn:onCancel,tip:tip+' · pravé = zrušit'});
+  UI.btns.push({x,y,w:36,h:IH,fn:onClick,rfn:onCancel,tip:tip+' · pravé = zrušit'});
   const hov=UI.hover&&UI.hover.x===x&&UI.hover.y===y;
-  rc(g,x,y,36,20,hov?'#f0d070':'#0c0806');g.drawImage(iconImg(it),x+1,y+1,34,18);
-  if(!prod){g.globalAlpha=.6;rc(g,x+1,y+1,34,18,'#000');g.globalAlpha=1;}
-  if(state==='prog'){g.globalAlpha=.55;rc(g,x+1+Math.round(34*prog),y+1,34-Math.round(34*prog),18,'#000');g.globalAlpha=1;rc(g,x+1,y+17,Math.round(34*prog),2,'#f0d070');}
-  if(state==='ready'&&(t*3|0)%2===0){rc(g,x+1,y+6,34,8,'rgba(0,0,0,.6)');txt('HOTOVO',x+18,y+6,7,'#90e070','center');}
+  const ih2=IH-2,cut=(18-ih2)*2;rc(g,x,y,36,IH,hov?'#f0d070':'#0c0806');g.drawImage(iconImg(it),0,cut*.6,68,36-cut,x+1,y+1,34,ih2);
+  if(!prod){g.globalAlpha=.6;rc(g,x+1,y+1,34,ih2,'#000');g.globalAlpha=1;}
+  if(state==='prog'){g.globalAlpha=.55;rc(g,x+1+Math.round(34*prog),y+1,34-Math.round(34*prog),ih2,'#000');g.globalAlpha=1;rc(g,x+1,y+IH-3,Math.round(34*prog),2,'#f0d070');}
+  if(state==='ready'&&(t*3|0)%2===0){const yy=y+Math.round((IH-8)/2);rc(g,x+1,yy,34,8,'rgba(0,0,0,.6)');txt('HOTOVO',x+18,yy,7,'#90e070','center');}
   if(count>1)txt(String(count),x+33,y+1,7,'#f0d070','right');
 }
 function drawMenu(){
@@ -2371,7 +2444,7 @@ initGfx();genTitle();
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('10px VT323'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
 
 // Testovací háčky
-window.__game={get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
+window.__game={get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
 </script>
 </body>
 </html>
