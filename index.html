@@ -21,7 +21,7 @@ canvas{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges;c
 // =====================================================================
 
 // ---------- Obrazovka ----------
-const W=320,H=200,VW=240,VH=184,VY=16,TS=16,MW=64,MH=56;
+const W=320,H=200,VW=240,VH=184,VY=16,TS=16,MW=96,MH=84;
 const cv=document.getElementById('c'),hx=cv.getContext('2d');
 const lo=document.createElement('canvas');lo.width=W*2;lo.height=H*2;
 let g=lo.getContext('2d');const g0=g;
@@ -284,67 +284,91 @@ const CAMP={
 // =====================================================================
 const T={GRASS:0,FOREST:1,ROCK:2,MOUNT:3,ROAD:4,WATER:5,ORE:6,FORD:7};
 let ter,oreA,oreMax,slab,bOcc,explored,vis,FIELDS=[];
+// ---------- Rozvržení mapy 96×84 ----------
+const FORDS=[9,40,75];
+const RIDGES=[
+  [[[38,13],[40,22],[42,30],[43,38],[44,47]],1.3],[[[54,25],[56,34],[57,42],[59,50],[61,57]],1.3],
+  [[[24,23],[32,27]],1.1],[[[20,35],[30,34]],1.1],[[[30,50],[38,54]],1.1],
+  [[[62,24],[74,22]],1.2],[[[68,34],[78,36],[86,32]],1.2],[[[64,46],[72,44],[76,48]],1.2],
+  [[[62,62],[68,60],[72,56]],1.1],[[[30,66],[36,70]],1.1],[[[80,48],[88,52]],1.1]];
+const POLOMS=[[[[43,25],[49,24]],.8],[[[16,30],[22,28]],.8],[[[50,52],[53,50]],.8],[[[72,40],[74,44]],.7],[[[40,62],[44,58]],.7],[[[78,56],[84,58]],.7],[[[48,13],[52,16]],.7]];
+const ROADS=[
+  [[24,8],[36,6],[50,8],[63,9],[74,10],[86,18],[88,30],[90,44],[88,56],[84,62]],
+  [[22,22],[30,18],[37,12],[42,12],[46,18],[47,30],[48,40],[52,42],[55,50],[60,59],[66,64],[74,64]],
+  [[12,22],[10,34],[12,50],[18,62],[26,72],[34,76],[44,75],[56,78],[68,78],[76,76]]];
+FIELDS=[[28,12,2.6],[12,28,2.8],[72,74,2.6],[86,60,2.8],[32,18,3],[54,68,3.4],[22,46,3.2],[74,30,3],[50,30,2.2],[34,58,3],[66,12,3],[26,80,2.6],[90,22,2.6],[82,40,2.6],[8,62,2.8],[64,38,2.4]];
+let POLOM=new Uint8Array(1);
+function ucls(u){const c=DEF[u.type].cls;return c==='foot'&&u.side==='z'?'zfoot':c;}
 const LAYOUT={
-  z:{yard:[10,9],power:[6,9],power2:[14,6],refinery:[13,13],barracks:[6,13],stable:[7,5],units:[10,14],rally:[20,19],smith:[16,9]},
-  k:{yard:[51,44],power:[56,42],power2:[46,42],refinery:[49,48],barracks:[56,46],stable:[55,49],units:[50,41],rally:[44,38],smith:[45,46]}
+  z:{yard:[14,13],power:[10,13],power2:[18,10],refinery:[17,17],barracks:[10,17],stable:[11,9],units:[14,18],rally:[24,24],smith:[20,13]},
+  k:{yard:[80,69],power:[85,67],power2:[75,67],refinery:[78,73],barracks:[85,71],stable:[84,74],units:[79,66],rally:[72,62],smith:[74,71]}
 };
 // zřícenina hradu na mapě (jen kulisa, nedá se do ní vstoupit)
-let BLOCK=new Uint8Array(1);const RUIN={cx:59.5,cy:5,rx:2.5,ry:2.5,ox:162,oy:154.5,img:null,shadow:null};
+let BLOCK=new Uint8Array(1);const RUIN={cx:88.5,cy:7,rx:2.5,ry:2.5,ox:162,oy:154.5,img:null,shadow:null};
 (function(){const im=new Image();im.onload=()=>{const c=mk(im.width,im.height);c.getContext('2d').drawImage(im,0,0);RUIN.img=c;try{RUIN.shadow=bldShadow(pxShadowSrc(c,232),232);}catch(e){}};im.src='px/ruin_castle.png';})();
 // lesní studánka: zbojníky v okolí pomalu léčí
-const SPRING={tx:8,ty:50,zx:9.8,zy:51.8,zr:2.0,ox:47.5,oy:68.25,img:null,shadow:null,found:false};
+const SPRING={tx:8,ty:72,zx:9.8,zy:73.8,zr:2.0,ox:47.5,oy:68.25,img:null,shadow:null,found:false};
 (function(){const im=new Image();im.onload=()=>{const c=mk(im.width,im.height);c.getContext('2d').drawImage(im,0,0);SPRING.img=c;try{SPRING.shadow=bldShadow(pxShadowSrc(c,90),90);}catch(e){}};im.src='px/spring.png';})();
 function inSpring(u){return Math.hypot(u.x/16-SPRING.zx,u.y/16-SPRING.zy)<SPRING.zr;}
 function genMap(){
-  const rnd=mulberry(1750);
-  ter=new Uint8Array(MW*MH);oreA=new Uint16Array(MW*MH);slab=new Uint8Array(MW*MH);BLOCK=new Uint8Array(MW*MH);
-  const NX=10,NY=9,grid=[];for(let i=0;i<(NX+2)*(NY+2);i++)grid.push(rnd());
+  const rnd=mulberry(1711);
+  ter=new Uint8Array(MW*MH);oreA=new Uint16Array(MW*MH);slab=new Uint8Array(MW*MH);BLOCK=new Uint8Array(MW*MH);POLOM=new Uint8Array(MW*MH);
+  const NX=14,NY=12,grid=[];for(let i=0;i<(NX+2)*(NY+2);i++)grid.push(rnd());
   const sm=t=>t*t*(3-2*t);
   const noise=(x,y)=>{const fx=x/MW*NX,fy=y/MH*NY,ix=Math.floor(fx),iy=Math.floor(fy),u=sm(fx-ix),v=sm(fy-iy),w=NX+2;
     const a=grid[iy*w+ix],b=grid[iy*w+ix+1],c=grid[(iy+1)*w+ix],d=grid[(iy+1)*w+ix+1];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;};
+  const inb=(x,y)=>x>=0&&y>=0&&x<MW&&y<MH;
   for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
-    const n=noise(x+.5,y+.5)+(rnd()-.5)*.16+(1-x/MW)*.22-(y/MH)*.04;
+    const n=noise(x+.5,y+.5)+(rnd()-.5)*.16+(1-x/MW)*.2-(y/MH)*.03;
     if(n>.6)ter[y*MW+x]=T.FOREST;
   }
-  const blob=(cx,cy,rx,ry,t,rough=.22)=>{for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=((x-cx)/rx)**2+((y-cy)/ry)**2;if(d<.8||d+(rnd()-.5)*rough<1)ter[y*MW+x]=t;}};
-  // hvozd kolem zbojnického ležení
-  blob(11,10,13,12,T.FOREST,.5);
-  blob(11,10,9,8,T.ROCK);blob(52,45,9,8,T.ROCK);
-  // paseky kolem plošin, aby povozy měly víc výjezdů
-  for(const [cx,cy] of [[11,10],[52,45]])for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=((x-cx)/9)**2+((y-cy)/8)**2;const i=y*MW+x;if(d>=.95&&d<1.75&&ter[i]===T.FOREST&&rnd()<.8)ter[i]=T.GRASS;}
-  blob(27,6,2.7,2.1,T.ROCK);blob(41,25,2.9,2.2,T.ROCK);blob(17,42,2.7,2.8,T.ROCK);blob(48,13,2.4,2,T.ROCK);blob(30,50,2.4,2,T.ROCK);
-  // Lysá hora (SV) a skály na JZ
-  // na SV kamenitý vrch se zříceninou hradu (neprůchodná), JZ roh volný
-  blob(59,6,9,8,T.ROCK,.4);blob(63,28,2,4,T.MOUNT);
+  const blob=(cx,cy,rx,ry,t,rough=.22)=>{for(let y=Math.max(0,Math.floor(cy-ry-2));y<Math.min(MH,cy+ry+2);y++)for(let x=Math.max(0,Math.floor(cx-rx-2));x<Math.min(MW,cx+rx+2);x++){const d=((x-cx)/rx)**2+((y-cy)/ry)**2;if(d<.8||d+(rnd()-.5)*rough<1)ter[y*MW+x]=t;}};
+  // hustý hvozd kolem zbojnického ležení a lesy po mapě
+  blob(15,14,17,15,T.FOREST,.5);blob(10,44,8,10,T.FOREST,.5);blob(30,62,9,7,T.FOREST,.5);blob(66,30,8,6,T.FOREST,.5);blob(88,44,7,9,T.FOREST,.5);blob(60,78,10,5,T.FOREST,.5);
+  // plošiny táborů
+  blob(15,14,9,8,T.ROCK);blob(81,70,9,8,T.ROCK);
+  for(const [cx,cy] of [[15,14],[81,70]])for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=((x-cx)/9)**2+((y-cy)/8)**2;const i=y*MW+x;if(d>=.95&&d<1.75&&ter[i]===T.FOREST&&rnd()<.8)ter[i]=T.GRASS;}
+  // drobné skalní plošinky (kulisa)
+  blob(40,8,2.7,2.1,T.ROCK);blob(58,58,2.9,2.2,T.ROCK);blob(22,54,2.7,2.8,T.ROCK);blob(72,16,2.4,2,T.ROCK);blob(44,74,2.4,2,T.ROCK);
+  // SV: kamenitý vrch se zříceninou hradu
+  blob(88,8,8,7,T.ROCK,.4);
   for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=((x+.5-RUIN.cx)/RUIN.rx)**2+((y+.5-RUIN.cy)/RUIN.ry)**2;if(d<1)BLOCK[y*MW+x]=1;if(d<1.9&&ter[y*MW+x]===T.ROCK)ter[y*MW+x]=T.GRASS;}
-  // mýtinka se studánkou v JZ hvozdu
-  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=((x+.5-9.6)/4.4)**2+((y+.5-51.2)/3.6)**2,i=y*MW+x;if(d<1&&ter[i]===T.FOREST)ter[i]=T.GRASS;}
-  BLOCK[SPRING.ty*MW+SPRING.tx]=1;SPRING.found=false;
-  // potok
-  for(let y=0;y<MH;y++){const cx=Math.round(31+4*Math.sin(y/9)+2*Math.sin(y/3.8+1));
-    for(const x of [cx,cx+1]){if(ter[y*MW+x]!==T.MOUNT)ter[y*MW+x]=T.WATER;}}
+  // mýtinka se studánkou na JZ
+  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=((x+.5-SPRING.zx+.2)/4.4)**2+((y+.5-SPRING.zy+.6)/3.6)**2,i=y*MW+x;if(d<1&&ter[i]===T.FOREST)ter[i]=T.GRASS;}
+  // horská bystřina
+  for(let y=0;y<MH;y++){const cx=Math.round(64-y*.3+5*Math.sin(y/8)+2*Math.sin(y/3.7+1)),w=Math.sin(y/5.3)>.55?3:2;
+    for(let k=0;k<w;k++){const x=cx+k;if(inb(x,y))ter[y*MW+x]=T.WATER;}}
+  // ostré skály: hřebeny, které se musí obejít
+  const ridge=(pts,wd)=>{for(let k=0;k<pts.length-1;k++){const [x0,y0]=pts[k],[x1,y1]=pts[k+1],n=Math.ceil(Math.hypot(x1-x0,y1-y0)*2);
+    for(let s=0;s<=n;s++){const px=x0+(x1-x0)*s/n,py=y0+(y1-y0)*s/n,r=wd*(.75+rnd()*.5);
+      for(let y=Math.floor(py-r-1);y<=py+r+1;y++)for(let x=Math.floor(px-r-1);x<=px+r+1;x++){if(!inb(x,y))continue;const i=y*MW+x;if(Math.hypot(x+.5-px,y+.5-py)>r)continue;
+        if(ter[i]===T.WATER||ter[i]===T.FORD||ter[i]===T.ROCK)continue;ter[i]=T.MOUNT;}}}};
+  for(const [pts,wd] of RIDGES)ridge(pts,wd);
+  // brody: jen tři, daleko od sebe
+  for(const fy of FORDS)for(let y=fy-1;y<=fy+1;y++)for(let x=0;x<MW;x++){const i=y*MW+x;if(ter[i]===T.WATER)ter[i]=T.FORD;}
   // cesty
   const road=pts=>{for(let k=0;k<pts.length-1;k++){const [x0,y0]=pts[k],[x1,y1]=pts[k+1];const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*2;
-    for(let s=0;s<=n;s++){const x=Math.round(x0+(x1-x0)*s/n),y=Math.round(y0+(y1-y0)*s/n),i=y*MW+x;
-      if(ter[i]===T.WATER)ter[i]=T.FORD;else if(ter[i]!==T.FORD)ter[i]=T.ROAD;
-      for(let k2=0;k2<4;k2++){const nx=x+DX[k2],ny=y+DY[k2];if(nx>=0&&ny>=0&&nx<MW&&ny<MH&&ter[ny*MW+nx]===T.FOREST&&rnd()<.6)ter[ny*MW+nx]=T.GRASS;}}}};
-  road([[19,17],[20,22],[22,28],[25,34],[30,39],[38,41],[43,41]]);
-  road([[19,5],[22,10],[29,16],[37,18],[45,22],[50,29],[51,35]]);
-  // brody přes celou šíři potoka (jinak by šikmá cesta nechala vodu u kraje)
+    for(let s=0;s<=n;s++){const x=Math.round(x0+(x1-x0)*s/n),y=Math.round(y0+(y1-y0)*s/n),i=y*MW+x;if(!inb(x,y)||ter[i]===T.MOUNT)continue;
+      if(ter[i]===T.WATER)ter[i]=T.FORD;else if(ter[i]!==T.FORD&&ter[i]!==T.ROCK)ter[i]=T.ROAD;
+      for(let k2=0;k2<4;k2++){const nx=x+DX[k2],ny=y+DY[k2];if(inb(nx,ny)&&ter[ny*MW+nx]===T.FOREST&&rnd()<.6)ter[ny*MW+nx]=T.GRASS;}}}};
+  for(const r of ROADS)road(r);
   for(let pass=0;pass<2;pass++)for(let i=0;i<MW*MH;i++){if(ter[i]!==T.FORD)continue;const x=i%MW,y=(i/MW)|0;
-    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=MW||ny>=MH)continue;const j=ny*MW+nx;if(ter[j]===T.WATER&&dy===0)ter[j]=T.FORD;}}
+    for(const [dx,dy] of [[1,0],[-1,0]]){const nx=x+dx,ny=y+dy;if(!inb(nx,ny))continue;const j=ny*MW+nx;if(ter[j]===T.WATER)ter[j]=T.FORD;}}
+  // polomy: přelezou je jen zbojníci (pomalu)
+  for(const [pts,wd] of POLOMS){for(let k=0;k<pts.length-1;k++){const [x0,y0]=pts[k],[x1,y1]=pts[k+1],n=Math.ceil(Math.hypot(x1-x0,y1-y0)*2);
+    for(let s=0;s<=n;s++){const px=x0+(x1-x0)*s/n,py=y0+(y1-y0)*s/n;for(let y=Math.floor(py-wd);y<=py+wd;y++)for(let x=Math.floor(px-wd);x<=px+wd;x++){if(!inb(x,y))continue;const i=y*MW+x;
+      if(Math.hypot(x+.5-px,y+.5-py)>wd+.2)continue;if(ter[i]===T.FOREST||ter[i]===T.GRASS||ter[i]===T.ROAD){POLOM[i]=1;if(ter[i]===T.ROAD)ter[i]=T.GRASS;}}}}}
   // naleziště stříbra
   const ore=(cx,cy,r)=>{for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const d=Math.hypot(x-cx,(y-cy)*1.15);const i=y*MW+x;
     if(d<r+1.5&&ter[i]===T.FOREST)ter[i]=T.GRASS;
-    if(d<r&&(ter[i]===T.GRASS)){ter[i]=T.ORE;oreA[i]=Math.round(300+(1-d/r)*480);}}};
-  FIELDS=[[24,8,2.4],[40,46,2.5],[21,23,3.4],[45,33,3.4],[40,9,3.6],[21,47,3.6],[36,29,2.2],[9,35,3.1],[57,20,2.9],[29,52,2.6],[50,4,2.4]];
+    if(d<r&&(ter[i]===T.GRASS)&&!POLOM[i]){ter[i]=T.ORE;oreA[i]=Math.round(300+(1-d/r)*480);}}};
   for(const [fx,fy,fr] of FIELDS)ore(fx,fy,fr);
   oreMax=new Uint16Array(oreA);
 }
 function forceRock(tx,ty,w,h){for(let y=ty-1;y<=ty+h;y++)for(let x=tx-1;x<=tx+w;x++){if(x<0||y<0||x>=MW||y>=MH)continue;const i=y*MW+x;ter[i]=T.ROCK;oreA[i]=0;}}
 
 const DX=[1,-1,0,0,1,1,-1,-1],DY=[0,0,1,-1,1,-1,1,-1];
-function passable(i,cls){const t=ter[i];if(bOcc[i]||BLOCK[i])return false;if(t===T.WATER||t===T.MOUNT)return false;if(cls==='wagon'&&t===T.FOREST)return false;return true;}
+function passable(i,cls){const t=ter[i];if(bOcc[i]||BLOCK[i])return false;if(POLOM[i]&&cls!=='zfoot')return false;if(t===T.WATER||t===T.MOUNT)return false;if(cls==='wagon'&&t===T.FOREST)return false;return true;}
 function tcost(t,cls){if(t===T.ROAD||t===T.FORD)return .75;if(t===T.FOREST)return cls==='horse'?2.6:1.8;return 1;}
 function speedMul(t,cls){if(t===T.ROAD||t===T.FORD)return 1.25;if(t===T.FOREST)return cls==='horse'?.4:.6;return 1;}
 const tidx=u=>(Math.floor(u.y/TS))*MW+Math.floor(u.x/TS);
@@ -354,7 +378,7 @@ const tileXY=(x,y)=>{const tx=Math.floor(x/TS),ty=Math.floor(y/TS);if(tx<0||ty<0
 function hpush(h,n){h.push(n);let i=h.length-1;while(i>0){const p=(i-1)>>1;if(h[p][0]<=h[i][0])break;[h[p],h[i]]=[h[i],h[p]];i=p;}}
 function hpop(h){const top=h[0],last=h.pop();if(h.length){h[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<h.length&&h[l][0]<h[m][0])m=l;if(r<h.length&&h[r][0]<h[m][0])m=r;if(m===i)break;[h[m],h[i]]=[h[i],h[m]];i=m;}}return top;}
 const PF={g:new Float32Array(MW*MH),from:new Int32Array(MW*MH),seen:new Uint32Array(MW*MH),closed:new Uint32Array(MW*MH),stamp:0};
-function findPath(s,goal,cls,limit=3500){
+function findPath(s,goal,cls,limit=9000){
   if(s<0||goal<0||s===goal)return [];
   const st=++PF.stamp,gS=PF.g,from=PF.from,seen=PF.seen,closed=PF.closed;
   const gx=goal%MW,gy=(goal/MW)|0;
@@ -370,7 +394,7 @@ function findPath(s,goal,cls,limit=3500){
       const nx=x+DX[k],ny=y+DY[k];if(nx<0||ny<0||nx>=MW||ny>=MH)continue;
       const j=ny*MW+nx;if(closed[j]===st||!passable(j,cls))continue;
       if(k>=4&&(!passable(y*MW+nx,cls)||!passable(ny*MW+x,cls)))continue;
-      const c=gS[i]+(k>=4?1.414:1)*tcost(ter[j],cls);
+      const c=gS[i]+(k>=4?1.414:1)*tcost(ter[j],cls)*(POLOM[j]?3.5:1);
       if(seen[j]!==st||c<gS[j]){gS[j]=c;seen[j]=st;from[j]=i;hpush(open,[c+h(j),j]);}
     }
   }
@@ -463,6 +487,10 @@ function slabIso(c,tx,ty,kind){
     else{const qu=Math.floor(u*2),qv=Math.floor(v*2),fu=u*2-qu,fv=v*2-qv;col=shade('#8d8f94',(hash2(qu+tx*3,qv+ty*5)-.5)*.16);if(fu<.07||fv<.07)col='#56585e';else if(fu<.14||fv<.14)col=shade(col,.2);else if(fu>.9||fv>.9)col=shade(col,-.2);}
     c.fillStyle=dsh(col,0,X,Y);c.fillRect(X,Y,1,1);}
 }
+// ostré skály (objekty řazené do hloubky jako stromy) a polomy (kreslené do terénu)
+const SPIREIMG=[],POLOMIMG=[];
+(function(){['sp_a','sp_b','sp_c'].forEach((n,k)=>{const im=new Image();im.onload=()=>{im.feet=im.height-(k===1?10:7);SPIREIMG[k]=im;};im.src='px/'+n+'.png';});
+  let pl=0;['pl_a','pl_b'].forEach((n,k)=>{const im=new Image();im.onload=()=>{POLOMIMG[k]=im;if(++pl===2&&TERR)TERRQ={y:0};};im.src='px/'+n+'.png';});})();
 function tileDetail(c,tx,ty){
   const i=ty*MW+tx,t=ter[i],R=mulberry(i*9973+7);
   const P=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h);};
@@ -485,6 +513,8 @@ function tileDetail(c,tx,ty){
       if(ty<6){P(a-r+2,b-r,r,2,'#e8eef6');P(a-r+3,b-r+2,r-2,1,'#b8c4d4');}}}
   if(t===T.ROAD&&!PXT)for(let k=0;k<9;k++){const [a,b]=pt();P(a,b,2,1,'#b09060');P(a,b+1,2,1,'#5a4020');}
   if(t===T.FORD)for(let k=0;k<8;k++){const [a,b]=pt(.15);P(a,b+1,6,3,'#4a4e56');P(a,b,6,3,'#8a8f99');P(a+1,b,3,1,'#b4b8c0');}
+  if(POLOM[i]){if(POLOMIMG.length===2){if(hash2(i,9)<.8){const [a,b]=pt(.3),im=POLOMIMG[R()<.5?0:1],s=.85;c.drawImage(im,Math.round(a-im.width*s/2),Math.round(b-im.height*s*.65),Math.round(im.width*s),Math.round(im.height*s));}}
+    else for(let k=0;k<3;k++){const [a,b]=pt(.2);P(a-8,b,16,3,'#5a3a20');P(a-8,b,16,1,'#7a5230');}}
   if(slab[i]&&!bOcc[i])slabIso(c,tx,ty,slab[i]);
   if(G&&G.rubble.has(i)&&!bOcc[i]){for(let k=0;k<10;k++){const [a,b]=pt();P(a-3,b,6+(R()*5|0),2,R()<.5?'#2a2622':'#1a1612');}
     for(let k=0;k<4;k++){const [a,b]=pt(.2);P(a,b,7,2,'#3a2416');P(a,b,7,1,'#5a3a20');}for(let k=0;k<5;k++){const [a,b]=pt(.2);P(a,b,3,2,'#6a6e76');P(a,b,2,1,'#8a8e96');}}
@@ -507,7 +537,8 @@ function buildTerrain(){
   TERRX.fillStyle='#000';TERRX.fillRect(0,0,MAPW,MAPH);
   TERRQ={y:0};DIRTY.clear();
   TREES=[];
-  for(let i=0;i<MW*MH;i++){if(ter[i]!==T.FOREST)continue;const tx=i%MW,ty=(i/MW)|0;const n=2+(hash2(i,1)<.45?1:0);
+  for(let i=0;i<MW*MH;i++){if(ter[i]!==T.MOUNT)continue;const h=hash2(i,7);if(h>.85)continue;const tx=i%MW,ty=(i/MW)|0;TREES.push({x:tx+.3+hash2(i,8)*.4,y:ty+.3+hash2(i,11)*.4,i,sp:h<.18?1:h<.5?0:2});}
+  for(let i=0;i<MW*MH;i++){if(ter[i]!==T.FOREST)continue;const tx=i%MW,ty=(i/MW)|0;const n=POLOM[i]?1:2+(hash2(i,1)<.45?1:0);
     for(let j=0;j<n;j++){const x=tx+.15+hash2(i,j*3+2)*.7,y=ty+.15+hash2(i,j*3+3)*.7,v=hash2(i,j*3+4);const ti=v<.28?(v<.14?5:6):Math.floor(v*5)%5;TREES.push({x,y,i,ti,img:TREEIMG[ti]});}}
 }
 // vykreslí část terénu; vrací true, když je hotovo
@@ -534,7 +565,7 @@ function beechImg(s,v){
 }
 (function(){const L=['spruce_a','spruce_b','spruce_c','spruce_d','spruce_e','beech_a','beech_b'],ims={};let n=0,bad=0;
   for(const k of L){const im=new Image();im.onload=()=>{ims[k]=im;if(++n===L.length&&!bad){TREEIMG.length=0;for(const q of L){const c=mk(im.width,im.height);const i2=ims[q],c2=mk(i2.width,i2.height);c2.getContext('2d').drawImage(i2,0,0);c2.feet=PXTREEFEET[q];c2.px=true;TREEIMG.push(c2);}
-    for(const tr of TREES)tr.img=TREEIMG[tr.ti];}};im.onerror=()=>{bad++;};im.src='px/tr_'+k+'.png';}})();
+    for(const tr of TREES)if(tr.sp==null)tr.img=TREEIMG[tr.ti];}};im.onerror=()=>{bad++;};im.src='px/tr_'+k+'.png';}})();
 function genTrees(){if(TREEIMG.length&&TREEIMG[0].px)return;TREEIMG.length=0;TREEIMG.push(spruceImg(34,0),spruceImg(40,1),spruceImg(46,0),spruceImg(38,0),spruceImg(43,1),beechImg(28,0),beechImg(32,1));}
 
 // ---------- Jednotky (postavy, jezdci, povozy) ----------
@@ -1314,7 +1345,7 @@ function newGame(side){
   if(side==='z'){for(let i=0;i<3;i++)spawnAt('valaska',0,pt[0]+i-1,pt[1]);spawnAt('ondras',0,pt[0]+2,pt[1]-2);}
   else{for(let i=0;i<3;i++)spawnAt('drab',0,pt[0]+i,pt[1]);}
   const at=al.units;
-  if(ai==='z'){for(let i=0;i<3;i++)spawnAt('valaska',1,at[0]+i,at[1]);const o=spawnAt('ondras',1,12,12);
+  if(ai==='z'){for(let i=0;i<3;i++)spawnAt('valaska',1,at[0]+i,at[1]);const o=spawnAt('ondras',1,16,16);
     // dvě zálohy v lese u střední cesty
     for(const sp of ambushSpots(2)){const u=spawnAt('valaska',1,at[0],at[1]);if(u){orderMove(u,sp);u.after='ambush';u.ambush=true;}}}
   else{for(let i=0;i<3;i++)spawnAt('drab',1,at[0]+i-2,at[1]+2);}
@@ -1363,8 +1394,8 @@ function spawnUnitFrom(type,team,b){
 }
 
 // ---------- Rozkazy ----------
-function orderMove(u,ti){u.order='move';u.tgt=null;u.dest=ti;u.after=null;u.path=findPath(tidx(u),ti,DEF[u.type].cls);}
-function orderAmove(u,ti){u.order='amove';u.tgt=null;u.dest=ti;u.path=findPath(tidx(u),ti,DEF[u.type].cls);}
+function orderMove(u,ti){u.order='move';u.tgt=null;u.dest=ti;u.after=null;u.path=findPath(tidx(u),ti,ucls(u));}
+function orderAmove(u,ti){u.order='amove';u.tgt=null;u.dest=ti;u.path=findPath(tidx(u),ti,ucls(u));}
 function orderAttack(u,e){u.order='attack';u.tgt=e;u.path=null;u.repath=0;}
 function stopUnit(u){u.order='idle';u.tgt=null;u.path=null;u.home={x:u.x,y:u.y};if(DEF[u.type].harv){u.st='idle';u.wait=G.t+6;}}
 
@@ -1424,10 +1455,10 @@ function lineFree(x0,y0,x1,y1,cls){const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/4);
 function moveAlong(u,dt){
   if(!u.path||!u.path.length)return true;
   const d=DEF[u.type],i=u.path[0];
-  if(!passable(i,d.cls)){u.path=null;return true;}
+  if(!passable(i,ucls(u))){u.path=null;return true;}
   const tx=(i%MW)*16+8,ty=((i/MW)|0)*16+8,dx=tx-u.x,dy=ty-u.y,dist=Math.hypot(dx,dy);
-  const ct=tidx(u);const sp=d.spd*spdMul(u)*speedMul(ter[ct],d.cls)*(u.slow>0?.5:1);
-  if(u.path.length>1&&dist<20&&d.cls!=='wagon'){const j=u.path[1],jx=(j%MW)*16+8,jy=((j/MW)|0)*16+8;if(lineFree(u.x,u.y,jx,jy,d.cls)){u.path.shift();return moveAlong(u,dt);}}
+  const ct=tidx(u);const sp=d.spd*spdMul(u)*speedMul(ter[ct],d.cls)*(POLOM[ct]?.35:1)*(u.slow>0?.5:1);
+  if(u.path.length>1&&dist<20&&d.cls!=='wagon'){const j=u.path[1],jx=(j%MW)*16+8,jy=((j/MW)|0)*16+8;if(lineFree(u.x,u.y,jx,jy,ucls(u))){u.path.shift();return moveAlong(u,dt);}}
   if(dist>.5){const ta=Math.atan2((dx+dy)*.5,dx-dy);if(u.ha==null)u.ha=ta;let df=ta-u.ha;while(df>Math.PI)df-=2*Math.PI;while(df<-Math.PI)df+=2*Math.PI;
     u.ha+=df*Math.min(1,dt*(d.cls==='foot'?16:9));u.d8=((Math.round(u.ha/(Math.PI/4))%8)+8)%8;}
   u.walk+=dt;
@@ -1449,7 +1480,7 @@ function separate(){
       const d=Math.sqrt(d2),p=(7-d)*.22,ox=dx/d*p,oy=dy/d*p;
       if(!(u.path&&u.path.length))nudge(u,-ox,-oy);if(!(v.path&&v.path.length))nudge(v,ox,oy);}}}
 }
-function nudge(u,dx,dy){const nx=u.x+dx,ny=u.y+dy,i=tileXY(nx,ny);if(i>=0&&passable(i,DEF[u.type].cls)){u.x=nx;u.y=ny;}}
+function nudge(u,dx,dy){const nx=u.x+dx,ny=u.y+dy,i=tileXY(nx,ny);if(i>=0&&passable(i,ucls(u))){u.x=nx;u.y=ny;}}
 
 // ---------- Aktualizace jednotky ----------
 function updUnit(u,dt){
@@ -1458,7 +1489,7 @@ function updUnit(u,dt){
   if(d.regen&&u.hp<u.maxhp&&G.t-u.lastHit>4)u.hp=Math.min(u.maxhp,u.hp+d.regen*dt);
   if(d.harv){updHarv(u,dt);return;}
   if(d.hero){
-    if(u.hp<u.maxhp*.25&&!u.retreat){const y=yardOf(u.team);if(y){u.retreat=true;const j=freeTileNear(y.tx+1,y.ty+y.h,d.cls);if(j>=0){orderMove(u,j);if(u.team===0)msg('Ondráš je raněn a ustupuje do ležení!','#e0c060');}}}
+    if(u.hp<u.maxhp*.25&&!u.retreat){const y=yardOf(u.team);if(y){u.retreat=true;const j=freeTileNear(y.tx+1,y.ty+y.h,ucls(u));if(j>=0){orderMove(u,j);if(u.team===0)msg('Ondráš je raněn a ustupuje do ležení!','#e0c060');}}}
     if(u.retreat&&u.hp>u.maxhp*.7)u.retreat=false;
     if(u.order==='idle'&&!u.tgt&&u.hp<u.maxhp)u.hp=Math.min(u.maxhp,u.hp+2*dt);
   }
@@ -1469,13 +1500,13 @@ function updUnit(u,dt){
     const t=u.tgt,dist=distTo(u,t),rng=(d.rng+rngAdd(u))*16+(isB(t)?3:0);
     if(dist<=rng){u.path=null;if(!isB(t)&&dist<=21&&hasBayonet(u)){if(u.bcool<=0)stab(u,t);return;}if(u.cool<=0)fire(u,t);return;}
     if((u.order==='idle'||u.order==='ambush')&&Math.hypot(u.x-u.home.x,u.y-u.home.y)>7*16){
-      u.tgt=null;u.path=findPath(tidx(u),tileXY(u.home.x,u.home.y),d.cls);return;}
-    u.repath-=dt;if(!u.path||u.repath<=0){u.repath=.7+Math.random()*.3;u.path=findPath(tidx(u),targetTile(t),d.cls);}
+      u.tgt=null;u.path=findPath(tidx(u),tileXY(u.home.x,u.home.y),ucls(u));return;}
+    u.repath-=dt;if(!u.path||u.repath<=0){u.repath=.7+Math.random()*.3;u.path=findPath(tidx(u),targetTile(t),ucls(u));}
     moveAlong(u,dt);return;
   }
   if(u.path&&u.path.length){moveAlong(u,dt);return;}
   if(u.order==='move'||u.order==='amove'){
-    if(u.dest>=0&&tidx(u)!==u.dest&&(u.tries=(u.tries||0)+1)<4){u.path=findPath(tidx(u),u.dest,d.cls);if(u.path.length)return;}
+    if(u.dest>=0&&tidx(u)!==u.dest&&(u.tries=(u.tries||0)+1)<4){u.path=findPath(tidx(u),u.dest,ucls(u));if(u.path.length)return;}
     u.tries=0;u.order=u.after||'idle';u.after=null;u.home={x:u.x,y:u.y};
   }
 }
@@ -1623,7 +1654,7 @@ function aiUpdate(dt){
     for(const id of order){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+250){enqueueUpg(1,id);A.upgT=G.t+75;}break;}}}
   const army=myU.filter(u=>!DEF[u.type].harv&&!DEF[u.type].hero);
   const bar=myB.find(b=>b.type==='barracks'),st=myB.find(b=>b.type==='stable');
-  const cap=G.phase===1?6:11;const queued=(bar?bar.q.length:0)+(st?st.q.length:0);
+  const cap=(G.phase===1?8:14)+(G.cr[1]>2000?4:0);const queued=(bar?bar.q.length:0)+(st?st.q.length:0);
   const have=t=>army.filter(u=>u.type===t).length+(bar?bar.q.filter(q=>q.type===t).length:0)+(st?st.q.filter(q=>q.type===t).length:0);
   if(army.length+queued<cap){
     if(bar&&!bar.q.length){let t=side==='k'?(G.phase===2&&Math.random()<.4?'musket':'drab'):(G.phase===2&&Math.random()<.45?'pytlak':'valaska');if((t==='musket'||t==='pytlak')&&have(t)>=3)t=side==='k'?'drab':'valaska';enqueueUnit(1,t);}
@@ -1860,7 +1891,7 @@ function command(wx,wy,hx,hy){
       continue;}
     if(e){orderAttack(u,e);continue;}
     let dest=ti;
-    if(n>0){dest=-1;for(let r=1;r<4&&dest<0;r++)for(let dy=-r;dy<=r&&dest<0;dy++)for(let dx=-r;dx<=r;dx++){const x=(ti%MW)+dx,y=((ti/MW)|0)+dy;if(x<0||y<0||x>=MW||y>=MH)continue;const j=y*MW+x;if(!used.has(j)&&passable(j,d.cls)){dest=j;break;}}if(dest<0)dest=ti;}
+    if(n>0){dest=-1;for(let r=1;r<4&&dest<0;r++)for(let dy=-r;dy<=r&&dest<0;dy++)for(let dx=-r;dx<=r;dx++){const x=(ti%MW)+dx,y=((ti/MW)|0)+dy;if(x<0||y<0||x>=MW||y>=MH)continue;const j=y*MW+x;if(!used.has(j)&&passable(j,ucls(u))){dest=j;break;}}if(dest<0)dest=ti;}
     used.add(dest);n++;orderMove(u,dest);
   }
   G.fx.push({k:'marker',x:wx,y:wy,life:.5,t:0,enemy:!!e});
@@ -2061,7 +2092,7 @@ function drawGame(t){
   for(const f of G.fx)if(f.k==='blood'){const [sx,sy]=scrW(f.x,f.y),a=1-f.t/f.life;g.globalAlpha=a;rc(g,sx-4,sy,8,3,'#5a0e0e');rc(g,sx-2,sy-1,4,1,'#7a1414');rc(g,sx+3,sy+2,2,1,'#5a0e0e');g.globalAlpha=1;}
   for(const ob of objs){
     if(ob.k===0)drawBuildingIso(ob.o,ob.bx,ob.by,ob.img,t);
-    else if(ob.k===1){const tr=ob.o;if(occupied.has(tr.i))g.globalAlpha=.5;g.drawImage(tr.img,ob.sx-(tr.img.width>>1),ob.sy-tr.img.feet+3);g.globalAlpha=1;}
+    else if(ob.k===1){const tr=ob.o,im=tr.sp!=null?SPIREIMG[tr.sp]:tr.img;if(im){if(occupied.has(tr.i))g.globalAlpha=.5;g.drawImage(im,ob.sx-(im.width>>1),ob.sy-im.feet+3);g.globalAlpha=1;}}
     else if(ob.k===4)drawRuin(ob.o,t);
     else if(ob.k===5)g.drawImage(RUIN.img,ob.bx,ob.by);
     else if(ob.k===6)g.drawImage(SPRING.img,ob.bx,ob.by);
@@ -2222,7 +2253,7 @@ function drawMinimapIso(radar){
     bx.drawImage(TERR,0,0,MAPW,MAPH,0,0,W,H);
     if(SPRING.img){const [ix,iy]=isoP(SPRING.tx+.5,SPRING.ty+.5);bx.drawImage(SPRING.img,(ix-SPRING.ox)*s,(iy-SPRING.oy)*s,SPRING.img.width*s*1.6,SPRING.img.height*s*1.6);}
     if(RUIN.img){const [ix,iy]=isoP(RUIN.cx,RUIN.cy);bx.drawImage(RUIN.img,(ix-RUIN.ox)*s,(iy-RUIN.oy)*s,RUIN.img.width*s,RUIN.img.height*s);}
-    for(const tr of TREES){const [ix,iy]=isoP(tr.x,tr.y);const x=Math.round(ix*s),y=Math.round(iy*s);bx.fillStyle='#16301a';bx.fillRect(x-1,y-2,2,2);bx.fillStyle='#2e5a2a';bx.fillRect(x-1,y-2,1,1);}
+    for(const tr of TREES){const [ix,iy]=isoP(tr.x,tr.y);const x=Math.round(ix*s),y=Math.round(iy*s),sp=tr.sp!=null;bx.fillStyle=sp?'#3a3c42':'#16301a';bx.fillRect(x-1,y-2,2,2);bx.fillStyle=sp?'#9a9ca4':'#2e5a2a';bx.fillRect(x-1,y-2,1,1);}
     MMB.t=G.t;}
   G.mmT-=1/60;if(G.mmT<=0||!MMF){G.mmT=.25;
     const x=MMC.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);if(MMB)x.drawImage(MMB,0,0);
