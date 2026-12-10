@@ -1748,9 +1748,10 @@ function update(dt){
   for(const u of G.units)if(u.hp>0)updUnit(u,dt);
   separate();
   for(const b of G.blds){
-    if(b.slabFrac<1&&b.hp>b.maxhp*.5)b.hp-=b.maxhp*.0035*(1-b.slabFrac)*dt;
+    // vlhnutí neběží během opravy, jinak by oprava nikdy nedoběhla (stavba bez povalů)
+    if(b.slabFrac<1&&!b.repair&&b.hp>b.maxhp*.5)b.hp-=b.maxhp*.0035*(1-b.slabFrac)*dt;
     if(b.repair&&b.team!==0){if(b.hp>=b.maxhp||G.cr[b.team]<1){b.repair=false;}else{b.hp=Math.min(b.maxhp,b.hp+14*dt);G.cr[b.team]-=7*dt;}}
-    else if(b.repair){if(b.hp>=b.maxhp){b.hp=b.maxhp;b.repair=false;b.noCash=false;if(b.team===0){msg(bname(b.type,b.side)+' je opravena.','#90e070');sfx('done');}}
+    else if(b.repair){if(b.hp>=b.maxhp-.01){b.hp=b.maxhp;b.repair=false;b.noCash=false;if(b.team===0){msg(bname(b.type,b.side)+' je opravena.','#90e070');sfx('done');}}
       else{const add=Math.min(b.maxhp-b.hp,b.maxhp*.02*dt),price=add*repairRate(b);if(G.cr[b.team]>=price){b.hp+=add;G.cr[b.team]-=price;b.noCash=false;
         if(b.team===0&&b.built>=1){b.hamT=(b.hamT||0)-dt;if(b.hamT<=0){const sm=SBUF['26a']||SBUF['26b'];b.hamT=sm?2.6:.55;sfxAt(sm?'build':'hammer',{x:b.cx,y:b.cy,team:0});}}}else b.noCash=true;}}
   }
