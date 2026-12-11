@@ -2032,63 +2032,55 @@ function aiBuildFort(){
 function fortMask(b){const x=b.tx,y=b.ty,nb=(xx,yy)=>{if(xx<0||yy<0||xx>=MW||yy>=MH)return false;const o=bOcc[yy*MW+xx];return !!(o&&o.fort&&o.team===b.team);};
   return (nb(x+1,y)?1:0)|(nb(x-1,y)?2:0)|(nb(x,y+1)?4:0)|(nb(x,y-1)?8:0);}
 function gateOpen(b){return G.units.some(u=>u.team===b.team&&u.hp>0&&Math.abs(u.x-(b.tx*16+8))<28&&Math.abs(u.y-(b.ty*16+8))<28);}
-const FORTI={},FORTPX={};
-// textury z PixelLabu (pás zdi 64 px = 2 dílky, brána zavřená/otevřená, sloup na spoje); spodní řádek = zem
-const FMETA={z:{w:[0,17,64,45],p:[64,12,10,50],t:[74,0,10,62],a:[84,0,28,62],r:[112,18,20,44],clip:52},k:{w:[0,26,64,36],p:[64,11,13,51],t:[77,0,13,62],a:[90,2,24,60],r:[114,18,20,44],clip:57}};
-['z','k'].forEach(sd=>{const im=new Image();im.onload=()=>{FORTPX[sd]=im;for(const k in FORTI)delete FORTI[k];for(const k in ICONS)if(k.startsWith('wall'))delete ICONS[k];};im.src='px/fort_'+sd+'.png';});
+const FORTI={},FORTPX={},FS={};
+// dílky z PixelLabu (izometrické 3D, vyrobené podle přesného blockoutu): w = pás zdi na 4 dílky, t = věž/sloup na spoje, b/f = zadní a přední část brány
+const FMETA={z:{w:[0,0,128,144,56],t:[128,0,64,96,80],b:[192,0,128,128,88],f:[320,0,128,128,88],clip:44},k:{w:[0,0,128,128,40],t:[128,0,64,96,80],b:[192,0,128,128,88],f:[320,0,128,128,88],clip:0}};
+function cropC(im,r,flip){const c=mk(r[2],r[3]),x=c.getContext('2d');if(flip){x.translate(r[2],0);x.scale(-1,1);}x.drawImage(im,r[0],r[1],r[2],r[3],0,0,r[2],r[3]);return c;}
+function portTex(sd){const c=mk(20,48),x=c.getContext('2d'),P=(X,Y,w,h,col)=>{x.fillStyle=col;x.fillRect(X,Y,w,h);};
+  if(sd==='k'){for(let X=1;X<20;X+=4){P(X,0,2,46,'#34363e');P(X,0,1,46,'#5c5e68');P(X,46,2,2,'#1c1d22');}for(let Y=3;Y<46;Y+=7){P(0,Y,20,2,'#2a2c33');P(0,Y,20,1,'#50525c');}}
+  else{for(let X=1;X<20;X+=5){P(X,0,3,46,'#5e3e22');P(X,0,1,46,'#86603a');P(X+2,0,1,46,'#3a2414');P(X+1,46,1,2,'#3a2414');}for(let Y=4;Y<46;Y+=9){P(0,Y,20,2,'#4e3420');P(0,Y,20,1,'#7a5232');}}
+  return c;}
+['z','k'].forEach(sd=>{const im=new Image();im.onload=()=>{const M=FMETA[sd];
+  FS[sd]={w:cropC(im,M.w),wm:cropC(im,M.w,true),t:cropC(im,M.t),b:cropC(im,M.b),f:cropC(im,M.f),bm:cropC(im,M.b,true),fm:cropC(im,M.f,true),port:portTex(sd)};
+  FORTPX[sd]=im;for(const k in FORTI)delete FORTI[k];for(const k in ICONS)if(k.startsWith('wall'))delete ICONS[k];};im.src='px/fort3_'+sd+'.png';});
+const FNX=48,FNY=72,FCW=96,FCH=FNY+40,FCY=FNY+16;
+function fortFinish(c,x,full){c.body=c;c.anc={flags:[],wins:[],smoke:[],fire:[],vents:[]};c.org=[FNX,FNY];c.baseY=FNY+32;
+  c.shadow=bldShadow(c,c.baseY);c.dmg=full?bldDamaged(c):c;
+  const d=x.getImageData(0,0,FCW,FCH).data;let x0=1e9,y0=1e9,x1=0,y1=0;for(let yy=0;yy<FCH;yy++)for(let xx=0;xx<FCW;xx++)if(d[(yy*FCW+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy;}
+  c.bbox=[x0,y0,x1-x0+1,y1-y0+1];return c;}
+function gatePennant(x,side,dir){const tc=TEAMC[side],X=FNX+(dir>0?16:-16)+3,Y=FCY+8-(side==='k'?66:63);
+  x.fillStyle='#2a1a0c';x.fillRect(X,Y,1,11);x.fillStyle=tc.c;x.fillRect(X+1,Y,7,5);x.fillStyle=tc.l;x.fillRect(X+1,Y,7,1);x.fillStyle=tc.d;x.fillRect(X+1,Y+4,7,1);}
+function genGatePx(side,ax){
+  const F=FS[side],dir=ax?-1:1;
+  const C=()=>{const t=mk(FCW,FCH),x=t.getContext('2d');x.imageSmoothingEnabled=false;return [t,x];};
+  const [bk,bx]=C(),[fr,fx]=C();
+  bx.drawImage(ax?F.bm:F.b,FNX-64,FCY-88);fx.drawImage(ax?F.fm:F.f,FNX-64,FCY-88);gatePennant(fx,side,dir);
+  const c=mk(FCW,FCH),x=c.getContext('2d');x.drawImage(bk,0,0);
+  c.gdir=dir;c.side=side;gatePort(x,0,0,c,0);x.drawImage(fr,0,0);
+  c.backC=bk;c.archC=fr;c.towC=mk(1,1);
+  return fortFinish(c,x,false);
+}
+// výsuvná mříž v rovině brány; lift = o kolik je vytažená nahoru (schová se pod klenbu / za trám)
+function gatePort(ctx,bx,by,img,lift){const F=FS[img.side];if(!F)return;const P=F.port,H=46,dir=img.gdir,k8=img.side==='k';
+  for(let k=0;k<20;k++){const X=FNX-10+k,gy=FCY+Math.round((X-FNX)*.5*dir),uc=.2+(k+.5)/20*.6;
+    const clip=k8?Math.floor(33+11*Math.sqrt(Math.max(0,1-((uc-.5)/.33)**2))):FMETA.z.clip;
+    const r0=Math.max(0,H-(clip-lift));if(r0>=H)continue;const hh=H-r0,sk=dir>0?k:19-k;
+    ctx.drawImage(P,sk,r0,1,hh,bx+X,by+gy-lift-hh,1,hh);}}
 function fortImg(b){const m=fortMask(b);let key;
   if(b.type==='gate'){const ax=(m&3)||!(m&12)?0:1;key=b.side+'g'+ax;if(!FORTI[key])FORTI[key]=genFort(b.side,true,ax,false);}
-  else{const ph=(b.tx&1)|((b.ty&1)<<1);key=b.side+'w'+m+'_'+ph;if(!FORTI[key])FORTI[key]=genFort(b.side,false,m,false,ph);}
+  else{const ph=(b.tx&3)|((b.ty&3)<<2);key=b.side+'w'+m+'_'+ph;if(!FORTI[key])FORTI[key]=genFort(b.side,false,m,false,ph);}
   return FORTI[key];}
-// obrázek dílku: zbojníci = palisáda z kůlů, kníže = kamenná hradba s cimbuřím
-function genGatePx(side,ax){
-  const im=FORTPX[side],M=FMETA[side],NX=40,NY=72,cw=80,ch=NY+40,cy=NY+16,dir=ax?-1:1,tc=TEAMC[side];
-  const C=()=>{const t=mk(cw,ch),x=t.getContext('2d');x.imageSmoothingEnabled=false;return [t,x];};
-  const [bk,bx]=C(),[ar,axx]=C(),[tw,twx]=C();
-  const tower=(x,X,Y,flag)=>{const T=M.t;x.drawImage(im,T[0],T[1],T[2],T[3],X-(T[2]>>1),Y-T[3],T[2],T[3]);
-    if(flag){const fx=X+(T[2]>>1)-1,fy=Y-T[3]-9;x.fillStyle='#2a1a0c';x.fillRect(fx,fy,1,10);x.fillStyle=tc.c;x.fillRect(fx+1,fy,7,5);x.fillStyle=tc.l;x.fillRect(fx+1,fy,7,1);x.fillStyle=tc.d;x.fillRect(fx+1,fy+4,7,1);}};
-  const backE=dir>0?[NX-16,cy-8]:[NX+16,cy-8],frontE=dir>0?[NX+16,cy+8]:[NX-16,cy+8];
-  tower(bx,backE[0],backE[1],false);
-  const A=M.a;for(let k=0;k<A[2];k++){const X=NX-(A[2]>>1)+k,sk=dir>0?k:A[2]-1-k,Y=cy+Math.round((X-NX)*.5*dir)-A[3];axx.drawImage(im,A[0]+sk,A[1],1,A[3],X,Y,1,A[3]);}
-  if(dir<0){axx.globalCompositeOperation='source-atop';axx.fillStyle='rgba(10,8,14,.12)';axx.fillRect(0,0,cw,ch);axx.globalCompositeOperation='source-over';}
-  tower(twx,frontE[0],frontE[1],true);
-  outlineC(bk);outlineC(tw);
-  const c=mk(cw,ch),x=c.getContext('2d');x.drawImage(bk,0,0);
-  c.gNX=NX;c.gcy=cy;c.gdir=dir;c.side=side;gatePort(x,0,0,c,0);x.drawImage(ar,0,0);x.drawImage(tw,0,0);
-  c.backC=bk;c.archC=ar;c.towC=tw;
-  c.body=c;c.anc={flags:[],wins:[],smoke:[],fire:[],vents:[]};c.org=[NX,NY];c.baseY=NY+32;
-  c.shadow=bldShadow(c,c.baseY);c.dmg=c;
-  const d=x.getImageData(0,0,cw,ch).data;let x0=1e9,y0=1e9,x1=0,y1=0;for(let yy=0;yy<ch;yy++)for(let xx=0;xx<cw;xx++)if(d[(yy*cw+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy;}
-  c.bbox=[x0,y0,x1-x0+1,y1-y0+1];return c;
-}
-// výsuvná mříž: lift = o kolik pixelů je vytažená nahoru (schová se za oblouk)
-function gatePort(ctx,bx,by,img,lift){const im=FORTPX[img.side];if(!im)return;const M=FMETA[img.side],R=M.r,NX=img.gNX,cy=img.gcy,dir=img.gdir;
-  const r0=Math.max(0,R[3]-(M.clip-lift));if(r0>=R[3])return;const hh=R[3]-r0;
-  for(let k=0;k<R[2];k++){const X=NX-(R[2]>>1)+k,sk=dir>0?k:R[2]-1-k,gy=cy+Math.round((X-NX)*.5*dir);ctx.drawImage(im,R[0]+sk,R[1]+r0,1,hh,bx+X,by+gy-lift-hh,1,hh);}}
 function genFortPx(side,gate,m,open,ph){
   if(gate)return genGatePx(side,m);
-  const z=side==='z',im=FORTPX[side],M=FMETA[side],NX=40,NY=64,cw=80,ch=NY+40,c=mk(cw,ch),x=c.getContext('2d'),cy=NY+16;
-  const layer=(fn,dark)=>{const t=mk(cw,ch),tx=t.getContext('2d');tx.imageSmoothingEnabled=false;fn(tx);if(dark){tx.globalCompositeOperation='source-atop';tx.fillStyle=`rgba(10,8,14,${dark})`;tx.fillRect(0,0,cw,ch);}x.drawImage(t,0,0);};
-  // jeden sloupec textury postavený na zem roviny: dir +1 = osa x (\), −1 = osa y (/)
-  const col=(tx,sx,sy,sh,X,dir,ox=0,oy=0)=>{const Y=cy+Math.round((X-NX)*.5*dir)-sh;tx.drawImage(im,sx,sy,1,sh,X+ox,Y+oy,1,sh);};
-  const W=M.w;
-  const half=(dir,k0,k1,ox,oy)=>tx=>{const off=(dir>0?(ph&1):(ph>>1))*32;for(let k=k0;k<k1;k++)col(tx,W[0]+(off+k)%64,W[1],W[3],NX-16+k,dir,ox,oy);};
-  const drawHalf=(dir,k0,k1)=>{if(!z)layer(half(dir,k0,k1,dir>0?3:-3,-2),.38);layer(half(dir,k0,k1,0,0),dir<0?.14:0);};
-  const post=()=>layer(tx=>{const p=M.p;tx.drawImage(im,p[0],p[1],p[2],p[3],NX-(p[2]>>1),cy-p[3]+1,p[2],p[3]);},0);
-  if(!gate){const straight=m===3||m===12;
-    if(m&2)drawHalf(1,0,16);if(m&8)drawHalf(-1,16,32);
-    if(!straight)post();
-    if(m&1)drawHalf(1,16,32);if(m&4)drawHalf(-1,0,16);}
-  else{const R=open?M.o:M.g,dir=m?-1:1;
-    layer(tx=>{for(let k=0;k<R[2];k++){const sk=dir>0?k:R[2]-1-k;col(tx,R[0]+sk,R[1],R[3],NX-(R[2]>>1)+k,dir);}},dir<0?.12:0);}
-  // obrys jen shora a zdola: svislé řezy na hranách dílku nesmí dělat švy mezi sousedy
-  if(gate)outlineC(c);else{const d0=x.getImageData(0,0,cw,ch),q=d0.data,o=new Uint8ClampedArray(q);
-    for(let yy=0;yy<ch;yy++)for(let xx=0;xx<cw;xx++){const k=(yy*cw+xx)*4;if(q[k+3]>40)continue;if((yy>0&&q[k-cw*4+3]>40)||(yy<ch-1&&q[k+cw*4+3]>40)){o[k]=16;o[k+1]=10;o[k+2]=6;o[k+3]=255;}}
-    d0.data.set(o);x.putImageData(d0,0,0);}
-  c.body=c;c.anc={flags:[],wins:[],smoke:[],fire:[],vents:[]};c.org=[NX,NY];c.baseY=NY+32;
-  c.shadow=bldShadow(c,c.baseY);c.dmg=bldDamaged(c);
-  const d=x.getImageData(0,0,cw,ch).data;let x0=1e9,y0=1e9,x1=0,y1=0;for(let yy=0;yy<ch;yy++)for(let xx=0;xx<cw;xx++)if(d[(yy*cw+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy;}
-  c.bbox=[x0,y0,x1-x0+1,y1-y0+1];return c;
+  const F=FS[side],M=FMETA[side],W=M.w,kx=ph&3,ky=(ph>>2)&3;
+  const c=mk(FCW,FCH),x=c.getContext('2d');x.imageSmoothingEnabled=false;
+  const hx=right=>{const sc=16+32*kx,dy=FCY-(W[4]+(kx+1)*16);x.drawImage(F.w,sc+(right?0:-16),0,16,W[3],FNX+(right?0:-16),dy,16,W[3]);};
+  const hy=right=>{const sc=112-32*ky,dy=FCY-(W[4]+(ky+1)*16);x.drawImage(F.wm,sc+(right?0:-16),0,16,W[3],FNX+(right?0:-16),dy,16,W[3]);};
+  const straight=m===3||m===12;
+  if(m&2)hx(false);if(m&8)hy(true);
+  if(!straight)x.drawImage(F.t,FNX-32,FCY-80);
+  if(m&1)hx(true);if(m&4)hy(false);
+  return fortFinish(c,x,true);
 }
 function genFort(side,gate,m,open,ph){
   if(FORTPX[side])return genFortPx(side,gate,m,open,ph||0);
