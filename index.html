@@ -1616,7 +1616,7 @@ function updHarv(u,dt){
       break;}
     case 'unload':{
       const r=nearestRef(u);if(!r||distTo(u,r)>24){u.st='toRef';u.path=null;break;}
-      const a=Math.min(160*dt,u.cargo);u.cargo-=a;G.cr[u.team]+=a;G.stats.mined[u.team]+=a;
+      const a=Math.min(160*dt*(G.pf?G.pf[u.team]:1),u.cargo);u.cargo-=a;G.cr[u.team]+=a;G.stats.mined[u.team]+=a;
       if(u.cargo<=.5){u.cargo=0;u.st='toOre';u.path=null;u.badOre=null;}
       break;}
   }
@@ -1761,11 +1761,12 @@ function aiUpdate(dt){
 
 // ---------- Hlavní aktualizace ----------
 function update(dt){
+  G.pf=[powerFactor(0),powerFactor(1)]; // při nedostatku energie se všechno zpomalí
   // studánka léčí zbojníky (hráče i počítač), pomalu: plné zdraví zhruba za 80 s
   for(const u of G.units){if(u.side!=='z'||DEF[u.type].cls==='wagon'||u.hp>=u.maxhp||!inSpring(u))continue;u.hp=Math.min(u.maxhp,u.hp+u.maxhp*.0125*dt);u.healT=G.t;
     if(Math.random()<dt*2.2)G.fx.push({k:'heal',x:u.x+(Math.random()-.5)*8,y:u.y,life:1.1,t:0});}
   if(!SPRING.found&&explored[SPRING.ty*MW+SPRING.tx]){SPRING.found=true;if(G.side==='z')msg('Lesní studánka! Zbojníci se u ní pomalu zotavují z ran.','#90e0f0');}
-  for(const b of G.blds)if(b.built<1){b.built=Math.min(1,b.built+dt/(b.fort?1.5:3));if(Math.random()<dt*6)G.fx.push({k:'dust',x:b.tx*16+Math.random()*b.w*16,y:(b.ty+b.h)*16-2,life:.6,t:0});}
+  for(const b of G.blds)if(b.built<1){b.built=Math.min(1,b.built+dt*G.pf[b.team]/(b.fort?1.5:3));if(Math.random()<dt*6)G.fx.push({k:'dust',x:b.tx*16+Math.random()*b.w*16,y:(b.ty+b.h)*16-2,life:.6,t:0});}
   G.t+=dt;
   updProd(dt);
   for(const u of G.units)if(u.hp>0)updUnit(u,dt);
@@ -1774,9 +1775,9 @@ function update(dt){
     if(b.gate){const tg=gateOpen(b)?1:0,gp=b.gp||0;b.gp=gp+Math.max(-dt*1.4,Math.min(dt*2.6,tg-gp));}
     // vlhnutí neběží během opravy, jinak by oprava nikdy nedoběhla (stavba bez povalů)
     if(b.slabFrac<1&&!b.repair&&b.hp>b.maxhp*.5)b.hp-=b.maxhp*.0035*(1-b.slabFrac)*dt;
-    if(b.repair&&b.team!==0){if(b.hp>=b.maxhp||G.cr[b.team]<1){b.repair=false;}else{b.hp=Math.min(b.maxhp,b.hp+14*dt);G.cr[b.team]-=7*dt;}}
+    if(b.repair&&b.team!==0){if(b.hp>=b.maxhp||G.cr[b.team]<1){b.repair=false;}else{b.hp=Math.min(b.maxhp,b.hp+14*dt*G.pf[1]);G.cr[b.team]-=7*dt*G.pf[1];}}
     else if(b.repair){if(b.hp>=b.maxhp-.01){b.hp=b.maxhp;b.repair=false;b.noCash=false;if(b.team===0){msg(bname(b.type,b.side)+' je opravena.','#90e070');sfx('done');}}
-      else{const add=Math.min(b.maxhp-b.hp,b.maxhp*.02*dt),price=add*repairRate(b);if(G.cr[b.team]>=price){b.hp+=add;G.cr[b.team]-=price;b.noCash=false;
+      else{const add=Math.min(b.maxhp-b.hp,b.maxhp*.02*dt*G.pf[b.team]),price=add*repairRate(b);if(G.cr[b.team]>=price){b.hp+=add;G.cr[b.team]-=price;b.noCash=false;
         if(b.team===0&&b.built>=1){b.hamT=(b.hamT||0)-dt;if(b.hamT<=0){const sm=SBUF['26a']||SBUF['26b'];b.hamT=sm?2.6:.55;sfxAt(sm?'build':'hammer',{x:b.cx,y:b.cy,team:0});}}}else b.noCash=true;}}
   }
   for(const f of G.fx)f.t+=dt;G.fx=G.fx.filter(f=>f.t<f.life);
@@ -2561,6 +2562,15 @@ function drawMinimapIso(radar){
 function centerCamTile(tx,ty){const [ix,iy]=isoP(tx,ty);G.cam.x=clamp(ix-VWh/2,0,MAPW-VWh);G.cam.y=clamp(iy-VHh/2,0,MAPH-VHh);}
 
 function corners(x,y,w,h,c){const L=3;rc(g,x,y,L,1,c);rc(g,x,y,1,L,c);rc(g,x+w-L,y,L,1,c);rc(g,x+w-1,y,1,L,c);rc(g,x,y+h-1,L,1,c);rc(g,x,y+h-L,1,L,c);rc(g,x+w-L,y+h-1,L,1,c);rc(g,x+w-1,y+h-L,1,L,c);}
+// zátěž energie: stupnice zelená → žlutá → červená (0–125 %), plná část po aktuální zátěž, bílá ryska = 100 %
+function powerLoad(team){const p=power(team);return {p,load:p.d?(p.s>0?p.d/p.s:9):0,res:Math.round(p.s-p.d)};}
+function loadCol(f){return f<.7?'#40c040':f<.85?'#a8d040':f<.95?'#e0c030':f<=1?'#e08030':'#e03030';}
+function energyGauge(x,y,w,load){const h=4;rc(g,x-1,y-1,w+2,h+2,'#101010');
+  for(let i=0;i<w;i++){const f=(i+.5)/w*1.25,on=f<=load;g.globalAlpha=on?1:.28;rc(g,x+i,y,1,h,loadCol(f));}g.globalAlpha=1;
+  rc(g,x+Math.round(w/1.25),y-1,1,h+2,'#f0f0f0');const m=x+Math.min(w-1,Math.round(Math.min(load,1.25)/1.25*w));rc(g,m,y+h,1,1,'#f0f0f0');rc(g,m-1,y+h+1,3,1,'#f0f0f0');}
+function powerTip(){const L=powerLoad(0);const kb=bname('barracks',G.side),pal=bname('wall',G.side).toLowerCase();
+  return L.res>=0?`Zátěž ${Math.round(L.load*100)} %: zdroje dávají ${Math.round(L.p.s)}, budovy berou ${L.p.d}. Rezerva ${L.res} – vejde se ještě ${Math.floor(L.res/20)}× ${kb} (20) nebo ${Math.floor(L.res/2)} dílků opevnění (2).`
+    :`Nedostatek energie! Chybí ${-L.res}. Výroba, stavba, opravy i vykládka stříbra běží jen na ${Math.round(powerFactor(0)*100)} %. Postavte ${bname('power',G.side)} (+100).`;}
 function hpBar(x,y,w,r){r=clamp(r,0,1);rc(g,x,y,w,2,'#101010');rc(g,x,y,Math.max(1,Math.round(w*r)),2,r>.5?'#40c040':r>.25?'#e0c030':'#e03030');}
 function drawTopBar(t){
   const z=G.side==='z';
@@ -2573,6 +2583,7 @@ function drawTopBar(t){
   txt(String(Math.floor(G.cr[0])),236,3,9,'#f0d070','right');
   const m=Math.floor(G.t/60),s=Math.floor(G.t%60);txt(`${m}:${String(s).padStart(2,'0')}`,62,3,8,'#c8b890');
   if(G.phase===2)txt('II',100,3,8,'#90e070');
+  {const p=power(0);if(p.d>p.s){UI.btns.push({x:110,y:1,w:36,h:13,fn:()=>{msg(powerTip(),'#ff9070');},tip:powerTip()});if((G.t*2|0)%2===0)txt('ENERGIE!',112,4,7,'#ff5040');}}
 }
 function drawPanel(t){
   const z=G.side==='z',X=240;
@@ -2593,8 +2604,9 @@ function drawPanel(t){
     txt(fit(bname(b.type,b.side)+(own?'':' (nepřítel)'),8,70),X+5,iy+1,8,own?'#f0e4c8':'#f0a090');
     inset(X+5,iy+10,30,26);G.panelThumb={b,x:X+6,y:iy+11,w:28,h:24};
     txt(`Stav ${pct} %`,X+38,iy+10,7,pct>=100?'#90e070':pct>50?'#e0d080':'#f08060');
-    txt(d.cost?`Cena ${d.cost}`:'Cena —',X+38,iy+17,7,'#c8c0a0');
-    const pw=d.pw||0;txt(pw>0?`Síla +${pw}`:pw<0?`Spotř. ${-pw}`:'Energie 0',X+38,iy+24,7,pw>0?'#90c0f0':'#a8a090');
+    const pw=d.pw||0,plant=own&&pw>0,PL=plant?powerLoad(0):null;
+    if(plant){txt(`Síla +${Math.round(pw*(b.hp/b.maxhp>.5?1:.6))}`,X+38,iy+17,7,'#90c0f0');txt(`Zátěž ${Math.min(999,Math.round(PL.load*100))}%`,X+38,iy+25,6,loadCol(PL.load));}
+    else{txt(d.cost?`Cena ${d.cost}`:'Cena —',X+38,iy+17,7,'#c8c0a0');txt(pw>0?`Síla +${pw}`:pw<0?`Spotř. ${-pw}`:'Energie 0',X+38,iy+24,7,pw>0?'#90c0f0':'#a8a090');}
     let st='V pořádku',sc='#90b878';
     if(b.built<1){st='Staví se';sc='#e0d080';}else if(b.ready){st='Umísti stavbu!';sc='#90e070';}
     else if(b.q.length){const it=b.q[0];st=`${it.kind==='b'?bname(it.type,G.side):it.kind==='r'?upgDef(b.side,it.type).n:DEF[it.type].name} ${Math.floor(it.p*100)}%`;sc='#c8d4e4';}
@@ -2602,8 +2614,10 @@ function drawPanel(t){
     else if(b.repair){st=b.noCash?'Chybí groše':'Opravuje se';sc=b.noCash?'#f08060':'#e0d080';}
     else if(b.slabFrac<1){st='Vlhne';sc='#e0c060';}
     else if(pct<100){st='Poškozená';sc='#f0a070';}
+    if(plant&&st==='V pořádku'){st=PL.res>=0?`Rezerva ${PL.res}`:`Chybí ${-PL.res}!`;sc=PL.res>=0?loadCol(PL.load):'#f06050';}
     txt(fit(st,7,40),X+38,iy+31,7,sc);
-    hpBar(X+5,iy+38,70,b.hp/b.maxhp);
+    if(plant){energyGauge(X+5,iy+37,70,PL.load);UI.btns.push({x:X+3,y:iy+22,w:74,h:20,fn:()=>{},tip:powerTip()});}
+    else hpBar(X+5,iy+38,70,b.hp/b.maxhp);
     if(own&&b.fort){const dm=b.hp<b.maxhp-.5;
       if(dm){const on=b.repair,cost=repairCost(b);btn(X+5,iy+42,40,11,'',()=>{b.repair=!b.repair;sfx(b.repair?'ok':'click');},{size:7,col:on?(z?'#8a6040':'#5a6a90'):undefined,tip:on?'Zastavit opravu':`Opravit na 100 % · ${cost} grošů`});
         hammerIcon(X+8,iy+43,on&&(t*3.6%1)<.5);txt(on?`${pct} %`:`${cost} gr`,X+18,iy+43,7,on&&b.noCash?'#f08060':'#f0e4c8');}
@@ -2623,8 +2637,9 @@ function drawPanel(t){
     txt(`Oddíl: ${G.sel.length}`,X+5,iy+1,8,'#f0e4c8');const cnt={};for(const u of G.sel)cnt[u.type]=(cnt[u.type]||0)+1;
     let k=0;for(const ty in cnt){if(k<3)txt(fit(`${cnt[ty]}× ${DEF[ty].name}`,7,70),X+5,iy+11+k*8,7,'#c8c0a0');k++;}
   }else{
-    const p=power(0);txt('Energie',X+5,iy+1,8,'#f0e4c8');rc(g,X+5,iy+11,70,3,'#101010');rc(g,X+5,iy+11,Math.round(70*Math.min(1,p.d?p.s/Math.max(p.s,p.d):1)),3,p.s>=p.d?'#40c040':'#e03030');
-    txt(`${Math.round(p.s)} / ${p.d}`,X+5,iy+15,7,'#a8a090');
+    const PL=powerLoad(0),p=PL.p;txt('Energie',X+5,iy+1,8,'#f0e4c8');energyGauge(X+5,iy+11,70,PL.load);
+    txt(`${Math.round(p.s)} / ${p.d}`,X+5,iy+17,7,'#a8a090');txt(`${Math.min(999,Math.round(PL.load*100))} %`,X+75,iy+17,7,loadCol(PL.load),'right');
+    UI.btns.push({x:X+3,y:iy+9,w:74,h:16,fn:()=>{},tip:powerTip()});
     txt(G.phase===1?'Fáze I':'Fáze II',X+5,iy+24,7,'#a8a090');
     txt(fit(z?'Ondráš musí žít':'Zajmi Ondráše',7,70),X+5,iy+32,7,'#c8b890');
   }
