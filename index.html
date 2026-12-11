@@ -239,8 +239,8 @@ const BDEF={
   outpost:{n:{z:'Hláska',k:'Hláska'},w:2,h:2,hp:300,cost:250,time:13,pw:-30,sight:8,phase:2},
   smith:{n:{z:'Lesní kovárna',k:'Zbrojnice'},w:2,h:2,hp:400,cost:300,time:14,pw:-25,sight:4,phase:2},
   slab4:{n:{z:'Velké povaly',k:'Velká dlažba'},w:4,h:4,cost:80,time:5,slab:true,req:'slab4'},
-  wall:{n:{z:'Palisáda',k:'Hradba'},w:1,h:1,hp:250,hpS:{z:250,k:400},cost:20,sight:1,fort:true,req:'fort'},
-  gate:{n:{z:'Brána',k:'Brána'},w:1,h:1,hp:500,hpS:{z:500,k:800},cost:60,sight:1,fort:true,gate:true,req:'fort'}
+  wall:{n:{z:'Palisáda',k:'Hradba'},w:1,h:1,hp:250,hpS:{z:250,k:400},cost:20,pw:-2,sight:1,fort:true,req:'fort'},
+  gate:{n:{z:'Brána',k:'Brána'},w:1,h:1,hp:500,hpS:{z:500,k:800},cost:60,pw:-2,sight:1,fort:true,gate:true,req:'fort'}
 };
 const PRODUCER={povoz:'refinery',valaska:'barracks',pytlak:'barracks',drab:'barracks',musket:'barracks',zved:'stable',kyrys:'stable'};
 const ROSTER={z:['povoz','valaska','pytlak','zved'],k:['povoz','drab','musket','kyrys']};
@@ -1989,7 +1989,10 @@ function placeTrap(){
 
 // ---------- Opevnění: palisády / hradby a brány ----------
 // kde smí stát dílek: ne voda, brod, skály, les, stříbro, polom, studánka, jednotka ani vlčí jáma
-function canFort(i,team){if(i<0||i>=MW*MH)return false;const t=ter[i];if(team===0&&!explored[i])return false;
+const FORT_R=8; // opevnění jen do 8 políček od vlastní budovy
+function fortNear(i,team){const x=i%MW,y=(i/MW)|0;for(const b of G.blds){if(b.team!==team||b.fort||b.hp<=0)continue;
+  const dx=Math.max(b.tx-x,0,x-(b.tx+b.w-1)),dy=Math.max(b.ty-y,0,y-(b.ty+b.h-1));if(dx*dx+dy*dy<=FORT_R*FORT_R)return true;}return false;}
+function canFort(i,team){if(i<0||i>=MW*MH)return false;const t=ter[i];if(team===0&&!explored[i])return false;if(!fortNear(i,team))return false;
   if(t===T.WATER||t===T.FORD||t===T.MOUNT||t===T.FOREST||t===T.ORE)return false;
   if(bOcc[i]||BLOCK[i]||POLOM[i])return false;if(G.units.some(u=>u.hp>0&&tidx(u)===i))return false;
   if(G.traps.some(tr=>tr.i===i))return false;
@@ -1999,10 +2002,11 @@ function canFort(i,team){if(i<0||i>=MW*MH)return false;const t=ter[i];if(team===
 // řada dílků mezi dvěma poli, souvislá po stranách (bez děr na úhlopříčce)
 function wallLine(a,b){const x0=a%MW,y0=(a/MW)|0,x1=b%MW,y1=(b/MW)|0,nx=Math.abs(x1-x0),ny=Math.abs(y1-y0),sx=Math.sign(x1-x0),sy=Math.sign(y1-y0),r=[a];
   let x=x0,y=y0,ix=0,iy=0;while((ix<nx||iy<ny)&&r.length<48){if((.5+ix)/nx<(.5+iy)/ny){x+=sx;ix++;}else{y+=sy;iy++;}r.push(y*MW+x);}return r;}
-function placeWalls(L){let n=0,bad=0,poor=false;
-  for(const i of L){if(!canFort(i,0)){bad++;continue;}if(G.cr[0]<20){poor=true;break;}G.cr[0]-=20;makeBld('wall',0,i%MW,(i/MW)|0,false);n++;}
-  if(n){sfx('build');msg(`${bname('wall',G.side)}: ${n} ${n===1?'dílek':n<5?'dílky':'dílků'} za ${n*20} gr.`+(poor?' Došly groše.':bad?' Část řady tu stát nemůže.':''),poor?'#e0c060':'#90e070');}
+function placeWalls(L){let n=0,bad=0,far=0,poor=false;
+  for(const i of L){if(!canFort(i,0)){if(i>=0&&!fortNear(i,0))far++;else bad++;continue;}if(G.cr[0]<20){poor=true;break;}G.cr[0]-=20;makeBld('wall',0,i%MW,(i/MW)|0,false);n++;}
+  if(n){sfx('build');msg(`${bname('wall',G.side)}: ${n} ${n===1?'dílek':n<5?'dílky':'dílků'} za ${n*20} gr.`+(poor?' Došly groše.':far?' Dál než 8 políček od vašich budov stavět nelze.':bad?' Část řady tu stát nemůže.':''),poor?'#e0c060':'#90e070');}
   else if(poor){msg('Málo grošů!','#ff7060');sfx('err');}
+  else if(far&&!bad){msg('Příliš daleko – opevnění lze stavět jen do 8 políček od vlastních budov.','#ff7060');sfx('err');}
   else if(bad){msg('Tady stavět nelze – voda, brod, skály, les, stříbro nebo jednotka v cestě.','#ff7060');sfx('err');}}
 function placeWallDrag(x0,y0,x1,y1){const [a1,a2]=s2w(x0,y0),[b1,b2]=s2w(x1,y1),a=tileXY(a1,a2),b=tileXY(b1,b2);if(a<0||b<0)return;placeWalls(wallLine(a,b));}
 function wallClick(i){if(i<0)return;const o=bOcc[i];
@@ -2024,7 +2028,7 @@ function aiBuildFort(){
       for(;;){x+=ax*sg;yy+=ay*sg;if(x<0||yy<0||x>=MW||yy>=MH){closed++;break;}const j=yy*MW+x;
         if(!canFort(j,1)){const t=ter[j];if(t===T.MOUNT||t===T.WATER||bOcc[j]||POLOM[j])closed++;break;}
         if(++len>6)break;line.push(j);}}
-    const sc=closed*10-line.length;if(!best||sc>best.sc)best={sc,c,line};}
+    if(line.length<3)continue;const sc=closed*20+line.length;if(!best||sc>best.sc)best={sc,c,line};}
   if(!best)return;
   for(const j of best.line){const gt=j===best.c,c=gt?60:20;if(G.cr[1]<c)break;G.cr[1]-=c;makeBld(gt?'gate':'wall',1,j%MW,(j/MW)|0,false);}
 }
@@ -2392,6 +2396,8 @@ function drawGame(t){
   if(G.placing==='wall'&&inView(UI.mouse.x,UI.mouse.y)){
     const ti=(px,py)=>{const [a,b2]=s2w(px,py);return tileXY(a,b2);},dr=ptr.down&&ptr.drag&&ptr.btn===0&&ptr.type!=='touch'&&inView(ptr.sx,ptr.sy);
     const a=dr?ti(ptr.sx,ptr.sy):ti(UI.mouse.x,UI.mouse.y),b2=ti(UI.mouse.x,UI.mouse.y);
+    if(b2>=0){const mx=b2%MW,my=(b2/MW)|0;g.globalAlpha=1;// povolená zóna kolem kurzoru
+      for(let yy=Math.max(0,my-14);yy<=Math.min(MH-1,my+14);yy++)for(let xx=Math.max(0,mx-14);xx<=Math.min(MW-1,mx+14);xx++){const j=yy*MW+xx;if(explored[j]&&fortNear(j,0))diamondFill(xx,yy,'#e0f8b0',.13);}}
     if(a>=0&&b2>=0){const own=bOcc[b2];
       if(!dr&&own&&own.team===0&&own.type==='wall'){diamondFill(b2%MW,(b2/MW)|0,'#f0d070',.45);txt('Brána +40 gr',UI.mouse.x+8,UI.mouse.y-12,7,G.cr[0]>=40?'#f0e4c8':'#f08060');}
       else{let cr=G.cr[0],n=0;for(const i of wallLine(a,b2)){const ok=canFort(i,0)&&cr>=20;if(ok){cr-=20;n++;}diamondFill(i%MW,(i/MW)|0,ok?'#40d040':'#e03030',.35);}
@@ -2679,14 +2685,14 @@ function iconImg(it){
 function drawIcon(it,x,y,t,IH=20){
   const isBl=!!BDEF[it],team=0;
   let prod,cost,tip,state=null,prog=0,count=0;
-  if(isBl){prod=yardOf(0);cost=BDEF[it].cost;tip=BDEF[it].fort?`${bname(it,G.side)} · ${cost} gr./dílek · táhni = řada, klik na dílek = brána (+40 gr)`:`${bname(it,G.side)} · ${cost} gr.`;
+  if(isBl){prod=yardOf(0);cost=BDEF[it].cost;tip=BDEF[it].fort?`${bname(it,G.side)} · ${cost} gr./dílek · do 8 polí od budov · táhni = řada, klik na dílek = brána (+40 gr)`:`${bname(it,G.side)} · ${cost} gr.`;
     if(prod){if(prod.ready===it)state='ready';else if(prod.q[0]&&prod.q[0].type===it){state='prog';prog=prod.q[0].p;}}}
   else{prod=producerFor(0,it);cost=DEF[it].cost;tip=`${DEF[it].name} · ${cost} gr.`+(prod?'':` · chybí ${bname(PRODUCER[it],G.side)}`);
     if(prod){count=prod.q.filter(q=>q.type===it).length;if(prod.q[0]&&prod.q[0].type===it){state='prog';prog=prod.q[0].p;}}}
   const onClick=()=>{
     if(!prod){msg(isBl?'Chybí hlavní budova!':'Nejdřív postav: '+bname(PRODUCER[it],G.side),'#ff7060');sfx('err');return;}
     if(isBl){
-      if(BDEF[it].fort){G.placing=G.placing==='wall'?null:'wall';sfx('click');if(G.placing)msg(`${bname('wall',G.side)}: táhni myší řadu (20 gr/dílek). Klik na vlastní dílek = brána (+40 gr). Pravé tlačítko = konec.`,'#e0d080');return;}
+      if(BDEF[it].fort){G.placing=G.placing==='wall'?null:'wall';sfx('click');if(G.placing)msg(`${bname('wall',G.side)}: táhni myší řadu ve světlé zóně u vašich budov (20 gr/dílek). Klik na dílek = brána (+40 gr). Pravé tlačítko = konec.`,'#e0d080');return;}
       if(prod.ready===it){G.placing=it;msg('Vyber místo na skále (pravé tlačítko = zrušit).');return;}
       if(prod.ready||prod.q.length){msg((G.side==='z'?'Sluj':'Tvrz')+' už staví.','#e0c060');sfx('err');return;}
       if(G.cr[0]<cost){msg('Málo grošů!','#ff7060');sfx('err');return;}
