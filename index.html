@@ -262,11 +262,15 @@ const UPG={
 const YUPG={
   z:[{id:'slab4',n:'Velké povaly',d:'Povaly lze klást po 4×4 dílcích',cost:500,time:40,ic:'slab'},
      {id:'wag',n:'Mazané osy',d:'Povozy jezdí o 15 % rychleji',cost:700,time:45,ic:'wag'},
-     {id:'fort',n:'Palisády',d:'Lze stavět palisády a brány',cost:1000,time:60,ic:'fort'}],
+     {id:'fort',n:'Palisády',d:'Lze stavět palisády a brány',cost:1000,time:60,ic:'fort'},
+     {id:'area',n:'Mýtina',d:'Plocha pro stavby kolem ležení se rozšíří o 3 políčka',cost:600,time:40,ic:'area'},
+     {id:'sight',n:'Hlídky na smrcích',d:'Všechny budovy vidí o 3 políčka dál',cost:400,time:30,ic:'sight'}],
   k:[{id:'slab4',n:'Velká dlažba',d:'Dlažbu lze klást po 4×4 dílcích',cost:500,time:40,ic:'slab'},
      {id:'wag',n:'Okovaná kola',d:'Povozy jezdí o 15 % rychleji',cost:700,time:45,ic:'wag'},
-     {id:'fort',n:'Hradby',d:'Lze stavět hradby a brány',cost:1000,time:60,ic:'fort'}]};
-const YIDS=new Set(['slab4','wag','fort']);
+     {id:'fort',n:'Hradby',d:'Lze stavět hradby a brány',cost:1000,time:60,ic:'fort'},
+     {id:'area',n:'Rozšíření nádvoří',d:'Plocha pro stavby kolem tvrze se rozšíří o 3 políčka',cost:600,time:40,ic:'area'},
+     {id:'sight',n:'Strážní věž',d:'Všechny budovy vidí o 3 políčka dál',cost:400,time:30,ic:'sight'}]};
+const YIDS=new Set(['slab4','wag','fort','area','sight']);
 function upgHost(id){return YIDS.has(id)?'yard':'smith';}
 function upgQ(b){return b.type==='yard'?(b.rq||(b.rq=[])):b.q;}
 function upgDef(side,id){return UPG[side].find(u=>u.id===id)||YUPG[side].find(u=>u.id===id);}
@@ -288,7 +292,7 @@ function upgState(team,id){const side=G.sides[team];if(hasUpg(team,id))return 'd
 function enqueueUpg(team,id){const host=upgHost(id),b=G.blds.find(b=>b.team===team&&b.type===host&&!(b.built<1));if(!b)return false;
   if(upgState(team,id)!=='none')return false;const d=upgDef(G.sides[team],id),Q=upgQ(b);if(Q.length>=(host==='yard'?3:5)||G.cr[team]<d.cost)return false;
   G.cr[team]-=d.cost;Q.push({type:id,kind:'r',p:0});return true;}
-function applyUpg(team,id){G.upg[team][id]=true;
+function applyUpg(team,id){G.upg[team][id]=true;if(id==='area')expandBase(team);
   for(const u of G.units)if(u.team===team&&u.hp>0&&!u.dead){const nm=DEF[u.type].hp*hpMul(team,u.type);if(nm!==u.maxhp){u.hp*=nm/u.maxhp;u.maxhp=Math.round(nm);}}}
 function upgSummary(u){const p=[],dm=dmgMul(u),hm=hpMul(u.team,u.type);
   if(dm>1)p.push(`útok+${Math.round((dm-1)*100)}%`);if(hm>1)p.push(`život+${Math.round((hm-1)*100)}%`);
@@ -410,6 +414,14 @@ function genMap(){
   for(const [fx,fy,fr] of FIELDS)ore(fx,fy,fr);
   oreMax=new Uint16Array(oreA);
 }
+function expandBase(team){const P=ownPlateau(team),D=new Int8Array(MW*MH).fill(-1),q=[];let n=0;
+  for(let i=0;i<MW*MH;i++)if(P[i]){D[i]=0;q.push(i);}
+  for(let h=0;h<q.length;h++){const i=q[h],d=D[i];if(d>=3)continue;const x=i%MW,y=(i/MW)|0;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=MW||ny>=MH)continue;const j=ny*MW+nx;
+      if(D[j]>=0)continue;const t=ter[j];if(t!==T.GRASS&&t!==T.ROCK)continue;if(BLOCK[j]||POLOM[j]||(bOcc[j]&&bOcc[j].team!==team))continue;
+      if(Math.hypot(nx+.5-SPRING.zx,ny+.5-SPRING.zy)<SPRING.zr+1)continue;
+      D[j]=d+1;q.push(j);if(t===T.GRASS){ter[j]=T.ROCK;oreA[j]=0;if(typeof dirtyTile==='function'&&TERRX)dirtyTile(j);n++;}}}
+  _plat=null;return n;}
 function forceRock(tx,ty,w,h){for(let y=ty-1;y<=ty+h;y++)for(let x=tx-1;x<=tx+w;x++){if(x<0||y<0||x>=MW||y>=MH)continue;const i=y*MW+x;ter[i]=T.ROCK;oreA[i]=0;}}
 
 const DX=[1,-1,0,0,1,1,-1,-1],DY=[0,0,1,-1,1,-1,1,-1];
@@ -1721,7 +1733,7 @@ function aiUpdate(dt){
     for(const id of order){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+250){enqueueUpg(1,id);A.upgT=G.t+75;}break;}}}
   // základna: vylepšení a opevnění
   if(G.phase===2){const yd=myB.find(b=>b.type==='yard'&&!(b.built<1));
-    if(yd&&!(yd.rq&&yd.rq.length)&&G.t>=(A.yupT||0)){for(const id of ['wag','fort','slab4']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300){enqueueUpg(1,id);A.yupT=G.t+80;}break;}}
+    if(yd&&!(yd.rq&&yd.rq.length)&&G.t>=(A.yupT||0)){for(const id of ['wag','fort','sight','area','slab4']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300){enqueueUpg(1,id);A.yupT=G.t+80;}break;}}
     if(hasUpg(1,'fort')&&!A.fortDone&&G.cr[1]>=320){A.fortDone=true;aiBuildFort();}}
   const army=myU.filter(u=>!DEF[u.type].harv&&!DEF[u.type].hero);
   const bar=myB.find(b=>b.type==='barracks'),st=myB.find(b=>b.type==='stable');
@@ -1837,7 +1849,7 @@ function updVis(){
   const mark=(cx,cy,r)=>{const x0=Math.floor(cx/16),y0=Math.floor(cy/16),rr=Math.ceil(r);
     for(let y=y0-rr;y<=y0+rr;y++)for(let x=x0-rr;x<=x0+rr;x++){if(x<0||y<0||x>=MW||y>=MH)continue;if((x-x0)**2+(y-y0)**2<=r*r+.5){vis[y*MW+x]=1;explored[y*MW+x]=1;}}};
   for(const u of G.units)if(u.team===0)mark(u.x,u.y,DEF[u.type].sight);
-  for(const b of G.blds)if(b.team===0)mark(b.cx,b.cy,BDEF[b.type].sight+b.w/2);
+  {const sx=hasUpg(0,'sight')?3:0;for(const b of G.blds)if(b.team===0)mark(b.cx,b.cy,BDEF[b.type].sight+b.w/2+(b.fort?0:sx));}
 }
 function checkEnd(){
   if(G.over)return;
@@ -2417,6 +2429,7 @@ function drawGame(t){
   if(G.msg&&G.t-G.msg.t<(G.msg.t===G.goalT?9:4)){const lines=wrap(G.msg.text,8,228);const hgt=lines.length*8+3;rc(g,2,H-hgt-2,236,hgt,'rgba(0,0,0,.6)');lines.forEach((l,k)=>txt(l,6,H-hgt-1+k*8,8,G.msg.col));}
   else if(UI.hover&&UI.hover.tip){rc(g,2,H-12,236,10,'rgba(0,0,0,.6)');txt(UI.hover.tip,6,H-12,8,'#f0e4c8');}
   drawTopBar(t);drawPanel(t);
+  if(UI.hover&&UI.hover.tipL)drawBubble(UI.hover.tipL);
 }
 // zřícení budovy: rozlomí se, sesype do oblaku prachu a zůstane hromada trosek, která po ~10 s zmizí
 function ruinHeap(type,side,w,h){const img=getBImg(type,side),key=type+side;if(img.heap)return img.heap;
@@ -2664,26 +2677,40 @@ function upgIcon(kind,x,y,col){
   else if(kind==='wag'){rc(g,x+2,y,3,1,col);rc(g,x+2,y+6,3,1,col);rc(g,x,y+2,1,3,col);rc(g,x+6,y+2,1,3,col);rc(g,x+1,y+1,1,1,col);rc(g,x+5,y+1,1,1,col);rc(g,x+1,y+5,1,1,col);rc(g,x+5,y+5,1,1,col);rc(g,x+3,y+3,1,1,col);}
   else if(kind==='fort'){for(let a=0;a<4;a++){rc(g,x+a*2,y+1,1,6,col);if(G.side==='z')rc(g,x+a*2,y,1,1,col);}if(G.side==='k'){rc(g,x,y,1,1,col);rc(g,x+4,y,1,1,col);}rc(g,x,y+3,7,1,col);}
   else{if(G.side==='z'){rc(g,x+1,y+1,1,5,col);rc(g,x+5,y+1,1,5,col);rc(g,x+2,y,3,1,col);rc(g,x+1,y,1,1,col);rc(g,x+5,y,1,1,col);}else{rc(g,x+3,y,1,5,col);rc(g,x+2,y+5,3,1,col);rc(g,x+3,y+6,1,1,'#8a6440');}}}
+// ikony vylepšení (PixelLab, 48×48): řádek 0 = kovárna zbojníků, 1 = zbrojnice knížete, 2 = sluj, 3 = tvrz
+const UPGICO={img:null,grey:null};
+{const im=new Image();im.onload=()=>{UPGICO.img=im;const c=mk(im.width,im.height),x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+  for(let i=0;i<p.length;i+=4){const l=(p[i]*.3+p[i+1]*.59+p[i+2]*.11)*.62;p[i]=p[i+1]=p[i+2]=l;}x.putImageData(d,0,0);UPGICO.grey=c;};im.src='px/upg_icons.png';}
 function drawUpgList(b,X,t){
-  const z=G.side==='z',yd=b.type==='yard',Q=upgQ(b),qmax=yd?3:5;
-  if(yd)txt(z?'Vylepšení sluje':'Vylepšení tvrze',X+40,121,7,'#e0c070','center');
-  (yd?YUPG:UPG)[G.side].forEach((u,k)=>{const y=(yd?130:120)+k*16,st=upgState(0,u.id),q=Q.findIndex(e=>e.kind==='r'&&e.type===u.id);
-    const can=st==='none'&&G.cr[0]>=u.cost&&Q.length<qmax;
-    const col=st==='done'?(z?'#3a5a28':'#2a4a3a'):st==='queued'?(z?'#8a6040':'#5a6a90'):undefined;
-    btn(X+3,y,74,15,'',()=>{if(st==='none'){if(enqueueUpg(0,u.id))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek grošů.':'Fronta je plná.','#ff7060');}}},
-      {size:7,col,tip:`${u.n} · ${u.d}`+(st==='done'?' · hotovo':st==='locked'?` · nejdřív ${upgDef(G.side,u.req).n}`:` · ${u.cost} gr., ${u.time} s`)});
-    const ink=st==='locked'?'#8a8070':st==='done'?'#c8f0b0':can||st==='queued'?'#f0e4c8':'#d0a090';
-    const nm=u.s||u.n;txt(fit(nm,nm.length>16?6:7,70),X+5,y+1,nm.length>16?6:7,ink);
-    upgIcon(u.ic,X+5,y+8,st==='locked'?'#7a7060':'#d8dce4');
-    let r,rc2='#c8c0a0';
-    if(st==='done'){r='Hotovo';rc2='#90e070';}
-    else if(st==='queued'){r=q===0?`${yd?'Pracuje se':'Kuje se'} ${Math.floor(Q[0].p*100)} %`:'Ve frontě';rc2='#e0d080';}
-    else if(st==='locked'){r='Nejdřív '+(upgDef(G.side,u.req).s||upgDef(G.side,u.req).n);rc2='#8a8070';}
-    else{r=`${u.cost} gr · ${u.time} s`;rc2=G.cr[0]>=u.cost?'#c8c0a0':'#d08070';}
-    txt(fit(r,6,60),X+14,y+8,6,rc2);
-    if(st==='queued'&&q===0){rc(g,X+4,y+14,72,1,'#101010');rc(g,X+4,y+14,Math.round(72*Q[0].p),1,'#90e070');}
+  const z=G.side==='z',yd=b.type==='yard',Q=upgQ(b),qmax=yd?3:5,LST=(yd?YUPG:UPG)[G.side],row=(z?0:1)+(yd?2:0);
+  txt(yd?(z?'Vylepšení sluje':'Vylepšení tvrze'):(z?'Vylepšení kovárny':'Vylepšení zbrojnice'),X+40,121,7,'#e0c070','center');
+  LST.forEach((u,k)=>{const cx=X+3+(k%3)*25,cy=131+Math.floor(k/3)*25,st=upgState(0,u.id),q=Q.findIndex(e=>e.kind==='r'&&e.type===u.id);
+    const can=st==='none'&&G.cr[0]>=u.cost&&Q.length<qmax,hov=UI.hover&&UI.hover.x===cx&&UI.hover.y===cy;
+    const L=[[u.n,'#f0d070'],[u.d,'#f0e4c8']];
+    if(st==='done')L.push(['Hotovo.','#90e070']);
+    else if(st==='queued')L.push([q===0?`${yd?'Pracuje se':'Kuje se'} – ${Math.floor(Q[0].p*100)} %`:'Čeká ve frontě.','#e0d080']);
+    else if(st==='locked')L.push([`Nejdřív: ${upgDef(G.side,u.req).n}`,'#d09070']);
+    else{L.push([`Cena ${u.cost} grošů · ${u.time} s`,G.cr[0]>=u.cost?'#c8c0a0':'#f08060']);L.push([Q.length>=qmax?'Fronta je plná.':G.cr[0]<u.cost?'Nedostatek grošů.':'Kliknutím zadáte.','#a8a090']);}
+    UI.btns.push({x:cx,y:cy,w:24,h:24,tipL:L,fn:()=>{if(st!=='none')return;if(enqueueUpg(0,u.id))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek grošů.':'Fronta je plná.','#ff7060');}}});
+    const fc=st==='done'?'#90e070':st==='queued'?'#e0d080':hov?'#fff4d0':can?(z?'#c8a050':'#8ca0d0'):'#4a4238';
+    rc(g,cx-1,cy-1,26,26,'#0a0806');
+    const im=st==='locked'?UPGICO.grey:UPGICO.img;
+    if(im)g.drawImage(im,k*48,row*48,48,48,cx,cy,24,24);else{rc(g,cx,cy,24,24,'#1a140e');upgIcon(u.ic,cx+8,cy+8,st==='locked'?'#7a7060':'#d8dce4');}
+    if(st==='queued'){g.globalAlpha=q===0?.2:.5;rc(g,cx,cy,24,24,'#000');g.globalAlpha=1;
+      if(q===0){const h=Math.round(24*Q[0].p);g.globalAlpha=.3;rc(g,cx,cy+24-h,24,h,'#f0d070');g.globalAlpha=1;}else txt(String(q+1),cx+12,cy+7,9,'#f0e4c8','center');}
+    else if(st==='none'&&!can){g.globalAlpha=.45;rc(g,cx,cy,24,24,'#000');g.globalAlpha=1;}
+    rc(g,cx-1,cy-1,26,1,fc);rc(g,cx-1,cy+24,26,1,fc);rc(g,cx-1,cy-1,1,26,fc);rc(g,cx+24,cy-1,1,26,fc);
+    if(st==='done'){rc(g,cx+16,cy+16,8,8,'#0a0806');const C='#70e050';rc(g,cx+17,cy+20,1,1,C);rc(g,cx+18,cy+21,1,1,C);rc(g,cx+19,cy+22,1,1,C);rc(g,cx+20,cy+21,1,1,C);rc(g,cx+21,cy+20,1,1,C);rc(g,cx+22,cy+19,1,1,C);rc(g,cx+22,cy+18,1,1,C);}
+    if(hov&&st==='none'&&can){g.globalAlpha=.12;rc(g,cx,cy,24,24,'#fff');g.globalAlpha=1;}
   });
+  if(Q.length){const it=Q[0],ud=upgDef(G.side,it.type);txt(fit(ud.s||ud.n,7,Q.length>1?62:74),X+3,182,7,'#e0d080');rc(g,X+3,191,74,3,'#101010');rc(g,X+3,191,Math.round(74*it.p),3,'#90e070');
+    if(Q.length>1)txt(`+${Q.length-1}`,X+77,182,7,'#a8a090','right');}
 }
+// bublina s popisem (víc řádků) vedle kurzoru
+function drawBubble(L){const w=152,rows=[];for(const [s0,c] of L)for(const l of wrap(s0,7,w-8))rows.push([l,c]);
+  const h=rows.length*8+6;let x=Math.min(UI.mouse.x-w-8,VW-w-3),y=UI.mouse.y-h/2;x=clamp(x,2,W-w-2);y=clamp(y,VY+2,H-h-2);
+  rc(g,x,y,w,h,'rgba(14,10,6,.94)');const bc=G.side==='z'?'#c8a050':'#8ca0d0';rc(g,x,y,w,1,bc);rc(g,x,y+h-1,w,1,bc);rc(g,x,y,1,h,bc);rc(g,x+w-1,y,1,h,bc);
+  rows.forEach((r,k)=>txt(r[0],x+4,y+3+k*8,7,r[1]));}
 const ICONS={};
 function iconImg(it){
   const key=it+G.side;if(ICONS[key])return ICONS[key];const c=mk(68,36),x=c.getContext('2d');x.imageSmoothingEnabled=false;
