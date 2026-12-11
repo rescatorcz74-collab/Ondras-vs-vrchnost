@@ -238,6 +238,7 @@ const BDEF={
   stable:{n:{z:'Konírna',k:'Stáj'},w:3,h:2,hp:420,cost:300,time:15,pw:-25,sight:4,phase:2},
   outpost:{n:{z:'Hláska',k:'Hláska'},w:2,h:2,hp:300,cost:250,time:13,pw:-30,sight:8,phase:2},
   smith:{n:{z:'Lesní kovárna',k:'Zbrojnice'},w:2,h:2,hp:400,cost:300,time:14,pw:-25,sight:4,phase:2},
+  tower:{n:{z:'Obranná věž',k:'Dělová věž'},w:2,h:2,hp:550,pw:-30,sight:8},
   slab4:{n:{z:'Velké povaly',k:'Velká dlažba'},w:4,h:4,cost:80,time:5,slab:true,req:'slab4'},
   wall:{n:{z:'Palisáda',k:'Hradba'},w:1,h:1,hp:250,hpS:{z:250,k:400},cost:20,pw:-2,sight:1,fort:true,req:'fort'},
   gate:{n:{z:'Brána',k:'Brána'},w:1,h:1,hp:500,hpS:{z:500,k:800},cost:60,pw:-2,sight:1,fort:true,gate:true,req:'fort'}
@@ -271,9 +272,22 @@ const YUPG={
      {id:'area',n:'Rozšíření nádvoří',d:'Plocha pro stavby kolem tvrze se rozšíří o 3 políčka',cost:600,time:40,ic:'area'},
      {id:'sight',n:'Strážní věž',d:'Všechny budovy vidí o 3 políčka dál',cost:400,time:30,ic:'sight'}]};
 const YIDS=new Set(['slab4','wag','fort','area','sight']);
-function upgHost(id){return YIDS.has(id)?'yard':'smith';}
-function upgQ(b){return b.type==='yard'?(b.rq||(b.rq=[])):b.q;}
-function upgDef(side,id){return UPG[side].find(u=>u.id===id)||YUPG[side].find(u=>u.id===id);}
+// ---------- Obranná věž (přestavěná hláska) ----------
+const TUPG={
+  z:[{id:'tw',n:'Obranná věž',d:'Hláska se přestaví na věž, která střílí šípy na nepřátele do 5 políček',cost:400,time:30},
+     {id:'tr1',n:'Dostřel I',d:'Věže střílí o 1 políčko dál (6)',cost:150,time:20},{id:'tr2',n:'Dostřel II',d:'Věže střílí o další políčko dál (7)',cost:250,time:25,req:'tr1'},{id:'tr3',n:'Dostřel III',d:'Věže střílí ještě o políčko dál (8)',cost:400,time:30,req:'tr2'},
+     {id:'tc1',n:'Kadence I',d:'Věže střílí o 15 % rychleji',cost:150,time:20},{id:'tc2',n:'Kadence II',d:'Věže střílí o dalších 15 % rychleji',cost:250,time:25,req:'tc1'},{id:'tc3',n:'Kadence III',d:'Věže střílí ještě o 15 % rychleji',cost:400,time:30,req:'tc2'},
+     {id:'thot',n:'Horká smola',d:'Věž polije hořící smolou nepřátele, kteří stojí u její paty',cost:500,time:35}],
+  k:[{id:'tw',n:'Dělová věž',d:'Hláska se přestaví na věž s dělem: silná rána do 5 políček zasáhne i okolí',cost:400,time:30},
+     {id:'tr1',n:'Dostřel I',d:'Věže střílí o 1 políčko dál (6)',cost:150,time:20},{id:'tr2',n:'Dostřel II',d:'Věže střílí o další políčko dál (7)',cost:250,time:25,req:'tr1'},{id:'tr3',n:'Dostřel III',d:'Věže střílí ještě o políčko dál (8)',cost:400,time:30,req:'tr2'},
+     {id:'tc1',n:'Kadence I',d:'Děla nabíjejí o 15 % rychleji',cost:150,time:20},{id:'tc2',n:'Kadence II',d:'Děla nabíjejí o dalších 15 % rychleji',cost:250,time:25,req:'tc1'},{id:'tc3',n:'Kadence III',d:'Děla nabíjejí ještě o 15 % rychleji',cost:400,time:30,req:'tc2'},
+     {id:'thot',n:'Žhavý písek',d:'Věž vysype žhavý písek na nepřátele, kteří stojí u její paty',cost:500,time:35}]};
+const TIDS=new Set(['tw','tr1','tr2','tr3','tc1','tc2','tc3','thot']);
+function tLvl(team,p){return (hasUpg(team,p+'1')?1:0)+(hasUpg(team,p+'2')?1:0)+(hasUpg(team,p+'3')?1:0);}
+function bnameB(b){return b.tower?BDEF.tower.n[b.side]:bname(b.type,b.side);}
+function upgHost(id){return YIDS.has(id)?'yard':TIDS.has(id)?'outpost':'smith';}
+function upgQ(b){return b.type==='yard'||b.type==='outpost'?(b.rq||(b.rq=[])):b.q;}
+function upgDef(side,id){return UPG[side].find(u=>u.id===id)||YUPG[side].find(u=>u.id===id)||TUPG[side].find(u=>u.id===id);}
 function hasUpg(team,id){return !!(G.upg&&G.upg[team]&&G.upg[team][id]);}
 function isFootT(t){return DEF[t].cls==='foot';}
 function dmgMul(u){const t=u.type,z=u.side==='z';let m=1;
@@ -289,11 +303,13 @@ function hasBayonet(u){return u.side==='k'&&u.type==='musket'&&hasUpg(u.team,'sp
 function upgState(team,id){const side=G.sides[team];if(hasUpg(team,id))return 'done';
   for(const b of G.blds)if(b.team===team&&b.type===upgHost(id)&&upgQ(b).some(q=>q.kind==='r'&&q.type===id))return 'queued';
   const d=upgDef(side,id);if(d.req&&upgState(team,d.req)==='none')return 'locked';return 'none';}
-function enqueueUpg(team,id){const host=upgHost(id),b=G.blds.find(b=>b.team===team&&b.type===host&&!(b.built<1));if(!b)return false;
-  if(upgState(team,id)!=='none')return false;const d=upgDef(G.sides[team],id),Q=upgQ(b);if(Q.length>=(host==='yard'?3:5)||G.cr[team]<d.cost)return false;
+function enqueueUpg(team,id){const host=upgHost(id),b=G.blds.find(b=>b.team===team&&b.type===host&&!(b.built<1)&&(host!=='outpost'||b.tower));if(!b)return false;
+  if(upgState(team,id)!=='none')return false;const d=upgDef(G.sides[team],id),Q=upgQ(b);if(Q.length>=(host==='smith'?5:3)||G.cr[team]<d.cost)return false;
   G.cr[team]-=d.cost;Q.push({type:id,kind:'r',p:0});return true;}
 function applyUpg(team,id){G.upg[team][id]=true;if(id==='area')expandBase(team);
   for(const u of G.units)if(u.team===team&&u.hp>0&&!u.dead){const nm=DEF[u.type].hp*hpMul(team,u.type);if(nm!==u.maxhp){u.hp*=nm/u.maxhp;u.maxhp=Math.round(nm);}}}
+function enqueueTower(b){const d=TUPG[b.side][0];if(b.tower||b.built<1||(b.rq&&b.rq.length)||G.cr[b.team]<d.cost)return false;G.cr[b.team]-=d.cost;(b.rq||(b.rq=[])).push({type:'tw',kind:'r',p:0});return true;}
+function makeTower(b){b.tower=true;const k=b.hp/b.maxhp;b.maxhp=BDEF.tower.hp;b.hp=b.maxhp*k;b.tcd=1;}
 function upgSummary(u){const p=[],dm=dmgMul(u),hm=hpMul(u.team,u.type);
   if(dm>1)p.push(`útok+${Math.round((dm-1)*100)}%`);if(hm>1)p.push(`život+${Math.round((hm-1)*100)}%`);
   if(cdMul(u)<1)p.push('rychlé nabíjení');if(rngAdd(u)>0)p.push('dostřel+');if(spdMul(u)>1)p.push(`rychlost +${Math.round((spdMul(u)-1)*100)} %`);if(hasBayonet(u))p.push('bajonet');return p;}
@@ -830,6 +846,8 @@ function dir8(dx,dy){const sx=dx-dy,sy=(dx+dy)*.5;if(Math.abs(sx)+Math.abs(sy)<1
 // ---------- Grafika z PixelLabu (jednotky, povozy, budovy) ----------
 const PXM={"units":{"valaska":{"w":68,"h":68,"feet":58,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"pytlak":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"ondras":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"drab":{"w":68,"h":68,"feet":57,"tall":47,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"musket":{"w":68,"h":68,"feet":57,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"zved":{"w":92,"h":92,"feet":83,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}},"kyrys":{"w":92,"h":92,"feet":84,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}}},"bld":{"yard_z":{"org":[88,83],"baseY":156,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_z":{"org":[80,67],"baseY":137,"anc":{"flags":[],"wins":[],"smoke":[[80,42]],"fire":[],"vents":[[66,72],[96,84],[50,92]],"hub":null}},"refinery_z":{"org":[88,78],"baseY":166,"anc":{"flags":[],"wins":[],"smoke":[[126,16]],"fire":[],"vents":[],"hub":null}},"stable_z":{"org":[89,78],"baseY":167,"anc":{"flags":[],"wins":[],"smoke":[[143,4]],"fire":[],"vents":[],"hub":null}},"outpost_z":{"org":[79,146],"baseY":211,"anc":{"flags":[[66,8]],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"yard_k":{"org":[88,117],"baseY":192,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_k":{"org":[79,129],"baseY":194,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":[54,66]}},"refinery_k":{"org":[88,100],"baseY":188,"anc":{"flags":[],"wins":[],"smoke":[[86,34]],"fire":[],"vents":[],"hub":null}},"barracks_k":{"org":[80,97],"baseY":168,"anc":{"flags":[],"wins":[],"smoke":[[90,16]],"fire":[],"vents":[],"hub":null}},"stable_k":{"org":[88,73],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"outpost_k":{"org":[78,149],"baseY":218,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"barracks_z":{"org":[82,83],"baseY":152,"anc":{"flags":[],"wins":[[80,101]],"smoke":[],"fire":[],"vents":[],"hub":null}},"smith_z":{"org":[79,93],"baseY":163,"anc":{"flags":[],"wins":[],"smoke":[[107,20]],"fire":[],"vents":[],"hub":null}},"smith_k":{"org":[80,92],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[[50,6]],"fire":[],"vents":[],"hub":null}}},"wagon":{"povoz_z":{"w":97,"h":97,"feet":84,"frames":8},"povoz_k":{"w":97,"h":97,"feet":88,"frames":8}}};
 const PX={ready:false,img:{}};
+PXM.bld.tower_z={org:[79,146],baseY:211,anc:{flags:[],wins:[],smoke:[[81,82]],fire:[],vents:[],hub:null}};
+PXM.bld.tower_k={org:[78,149],baseY:218,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
 (function(){const L=[...Object.keys(PXM.units),...Object.keys(PXM.wagon),...Object.keys(PXM.bld).map(k=>'b_'+k)];let n=0,bad=0;
   const done=()=>{if(n+bad<L.length||bad)return;PX.ready=true;for(const q in BIMG)delete BIMG[q];for(const q in SPRC)delete SPRC[q];for(const q in ICONS)delete ICONS[q];};
   for(const k of L){const im=new Image();im.onload=()=>{PX.img[k]=im;n++;done();};im.onerror=()=>{bad++;};im.src='px/'+k+'.png';}})();
@@ -1033,7 +1051,7 @@ function bldDamaged(fin){
   x.fillStyle='rgba(30,22,14,.14)';x.fillRect(0,0,c.width,c.height);
   const out=mk(fin.width,fin.height),ox=out.getContext('2d');ox.drawImage(fin,0,0);ox.drawImage(c,0,0);return out;
 }
-function getBImg(type,side){const k=type+side;if(!BIMG[k]){const b=(PX.ready&&PXM.bld[type+'_'+side])?pxBld(type,side):genBld(type,side);BIMG[k]=b;b.shadow=bldShadow(b.px?pxShadowSrc(b.body,b.baseY):b.body,b.baseY);b.dmg=bldDamaged(b);
+function getBImg(type,side){const k=type+side;if(!BIMG[k]){const b=(PX.ready&&PXM.bld[type+'_'+side]&&PX.img['b_'+type+'_'+side])?pxBld(type,side):genBld(type==='tower'?'outpost':type,side);BIMG[k]=b;b.shadow=bldShadow(b.px?pxShadowSrc(b.body,b.baseY):b.body,b.baseY);b.dmg=bldDamaged(b);
     const bd=b.body,d=bd.getContext('2d').getImageData(0,0,bd.width,bd.height).data;let x0=1e9,y0=1e9,x1=0,y1=0;for(let yy=0;yy<bd.height;yy++)for(let xx=0;xx<bd.width;xx++)if(d[(yy*bd.width+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy;}b.bbox=[x0,y0,x1-x0+1,y1-y0+1];}
   return BIMG[k];}
 
@@ -1648,7 +1666,8 @@ function enqueueUnit(team,type){
 function updProd(dt){
   for(const b of G.blds){
     if(b.rq&&b.rq.length&&!(b.built<1)){const r=b.rq[0],ud=upgDef(b.side,r.type);r.p+=dt*powerFactor(b.team)/ud.time;
-      if(r.p>=1){b.rq.shift();applyUpg(b.team,r.type);if(b.team===0){msg(bname(b.type,b.side)+': '+ud.n+' – hotovo! '+ud.d+'.','#90e070');sfx('done');}}}
+      if(r.p>=1){b.rq.shift();if(r.type==='tw'){makeTower(b);if(b.team===0){msg(bnameB(b)+' je postavena! Sama střílí na nepřátele v dosahu.','#90e070');sfx('done');}}
+        else{applyUpg(b.team,r.type);if(b.team===0){msg(bnameB(b)+': '+ud.n+' – hotovo! '+ud.d+'.','#90e070');sfx('done');}}}}
     if(!b.q.length)continue;const it=b.q[0];
     const time=it.kind==='b'?BDEF[it.type].time:it.kind==='r'?upgDef(b.side,it.type).time:DEF[it.type].time;
     it.p+=dt*powerFactor(b.team)/time;
@@ -1735,6 +1754,7 @@ function aiUpdate(dt){
   if(G.phase===2){const yd=myB.find(b=>b.type==='yard'&&!(b.built<1));
     if(yd&&!(yd.rq&&yd.rq.length)&&G.t>=(A.yupT||0)){for(const id of ['wag','fort','sight','area','slab4']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300){enqueueUpg(1,id);A.yupT=G.t+80;}break;}}
     if(hasUpg(1,'fort')&&!A.fortDone&&G.cr[1]>=320){A.fortDone=true;aiBuildFort();}}
+  if(G.phase===2)aiTowers(A,side,myB);
   const army=myU.filter(u=>!DEF[u.type].harv&&!DEF[u.type].hero);
   const bar=myB.find(b=>b.type==='barracks'),st=myB.find(b=>b.type==='stable');
   const cap=(G.phase===1?8:14)+(G.cr[1]>2000?4:0);const queued=(bar?bar.q.length:0)+(st?st.q.length:0);
@@ -1772,8 +1792,35 @@ function aiUpdate(dt){
 }
 
 // ---------- Hlavní aktualizace ----------
+// ---------- střelba obranných věží ----------
+function towerTop(b){return [(b.tx+b.w/2)*16,(b.ty+b.h/2)*16,b.side==='z'?70:66];}
+function updTowers(dt){
+  if(G.tev&&G.tev.length){const now=G.tev.filter(e=>e.t<=G.t);G.tev=G.tev.filter(e=>e.t>G.t);for(const e of now)e.fn();}
+  for(const b of G.blds){if(!b.tower||b.built<1||b.hp<=0)continue;
+    const pw=power(b.team);b.tOff=pw.d>pw.s;if(b.tOff)continue;
+    const z=b.side==='z',R=(5+tLvl(b.team,'tr'))*16,cd=(z?1.0:3.2)*(1-.15*tLvl(b.team,'tc')),[cx,cy]=towerTop(b);
+    b.tcd=(b.tcd||0)-dt;
+    if(b.tcd<=0){let best=null,bd=1e9;
+      for(const u of G.units){if(u.team===b.team||u.hp<=0||u.dead)continue;const d=Math.hypot(u.x-cx,u.y-cy);if(d>R+10||(!z&&d<30))continue;if(!canTarget(b.team,u))continue;if(d<bd){bd=d;best=u;}}
+      if(best){b.tcd=cd*(.92+Math.random()*.16);towerShot(b,best,bd);}else b.tcd=.3;}
+    if(hasUpg(b.team,'thot')){b.hcd=(b.hcd||0)-dt;if(b.hcd<=0){const x0=b.tx*16-12,x1=(b.tx+b.w)*16+12,y0=b.ty*16-12,y1=(b.ty+b.h)*16+12;
+      const foot=G.units.filter(u=>u.team!==b.team&&u.hp>0&&!u.dead&&u.x>x0&&u.x<x1&&u.y>y0&&u.y<y1);
+      if(foot.length){b.hcd=7;towerPour(b,foot);}else b.hcd=.5;}}}
+}
+function towerShot(b,u,dist){const z=b.side==='z',[cx,cy,h]=towerTop(b),tx=u.x+(Math.random()-.5)*4,ty=u.y+(Math.random()-.5)*4,fl=z?dist/240+.08:dist/150+.25;
+  G.fx.push({k:'tshot',x:cx,y:cy,h,x2:tx,y2:ty,life:fl,t:0,ball:!z});
+  if(z){sfxAt('whiz',{x:cx,y:cy,team:b.team},{vol:.7});(G.tev=G.tev||[]).push({t:G.t+fl,fn:()=>{if(u.hp>0&&!u.dead){damage(u,(8+Math.random()*3)*(u.type==='povoz'?.7:1),b);G.fx.push({k:'spark',x:u.x,y:u.y,life:.15,t:0});}}});}
+  else{G.fx.push({k:'tflash',x:cx,y:cy,h,life:.5,t:0});sfxAt('musket',{x:cx,y:cy,team:b.team},{vol:1.2});
+    (G.tev=G.tev||[]).push({t:G.t+fl,fn:()=>{G.fx.push({k:'boom',x:tx,y:ty,life:.45,t:0,small:true});for(let k=0;k<5;k++)G.fx.push({k:'dust',x:tx+(Math.random()-.5)*20,y:ty+(Math.random()-.5)*10,life:.7,t:0});
+      sfxAt('boom',{x:tx,y:ty,team:b.team},{vol:.55});
+      for(const o of G.units){if(o.team===b.team||o.hp<=0||o.dead)continue;const d=Math.hypot(o.x-tx,o.y-ty);if(d<20)damage(o,(d<8?30:15)*(o.type==='povoz'?.7:1)*(.9+Math.random()*.2),b);}}});}}
+function towerPour(b,foot){const z=b.side==='z';G.fx.push({k:'pour',x:(b.tx+b.w/2)*16,y:(b.ty+b.h/2)*16,h:z?66:62,life:1.4,t:0,z});
+  sfxAt('b_fire',{x:b.cx,y:b.cy,team:b.team},{vol:1});
+  (G.tev=G.tev||[]).push({t:G.t+.45,fn:()=>{for(const u of foot){if(u.hp<=0||u.dead)continue;damage(u,30,b);u.slow=Math.max(u.slow||0,3);G.fx.push({k:'smoke',x:u.x,y:u.y,life:.9,t:0});}
+    if(b.team===0&&G.t-(G.pourT||-99)>15){G.pourT=G.t;msg(z?'Věž polila nepřítele hořící smolou!':'Věž zasypala nepřítele žhavým pískem!','#90e070');}}});}
 function update(dt){
-  G.pf=[powerFactor(0),powerFactor(1)]; // při nedostatku energie se všechno zpomalí
+  G.pf=[powerFactor(0),powerFactor(1)];
+  updTowers(dt); // při nedostatku energie se všechno zpomalí
   // studánka léčí zbojníky (hráče i počítač), pomalu: plné zdraví zhruba za 80 s
   for(const u of G.units){if(u.side!=='z'||DEF[u.type].cls==='wagon'||u.hp>=u.maxhp||!inSpring(u))continue;u.hp=Math.min(u.maxhp,u.hp+u.maxhp*.0125*dt);u.healT=G.t;
     if(Math.random()<dt*2.2)G.fx.push({k:'heal',x:u.x+(Math.random()-.5)*8,y:u.y,life:1.1,t:0});}
@@ -2045,6 +2092,21 @@ function aiBuildFort(){
   if(!best)return;
   for(const j of best.line){const gt=j===best.c,c=gt?60:20;if(G.cr[1]<c)break;G.cr[1]-=c;makeBld(gt?'gate':'wall',1,j%MW,(j/MW)|0,false);}
 }
+// počítač: hláska u cesty k hráči, přestavba na věž, vylepšení věží
+function aiTowers(A,side,myB){
+  if(A.towT==null)A.towT=G.t+120;
+  const ops=myB.filter(b=>b.type==='outpost');
+  if(!ops.length&&G.t>=A.towT&&G.cr[1]>=600){A.towT=G.t+90;const y=yardOf(1);if(!y)return;PT=1;PBR=false;const s0=freeTileNear(y.tx+1,y.ty+y.h,'foot',4);if(s0<0)return;
+    const pg=LAYOUT[G.side].yard,path=findPath(s0,pg[1]*MW+pg[0],'foot',40000);
+    for(let k=5;k<Math.min(path.length,14);k++){const c=path[k],x=c%MW,yy=(c/MW)|0;
+      for(const [ox,oy] of [[2,0],[-3,0],[0,2],[0,-3],[2,2],[-3,-3],[2,-3],[-3,2]]){const tx=x+ox,ty=yy+oy;let ok=true;
+        for(let j=ty-1;j<=ty+2&&ok;j++)for(let i=tx-1;i<=tx+2&&ok;i++){if(i<0||j<0||i>=MW||j>=MH){ok=false;break;}const q=j*MW+i,t=ter[q];
+          if(!(t===T.GRASS||t===T.ROCK||t===T.ROAD)||bOcc[q]||BLOCK[q]||POLOM[q]||Math.hypot(i+.5-SPRING.zx,j+.5-SPRING.zy)<SPRING.zr+1)ok=false;}
+        if(ok){G.cr[1]-=250;addB('outpost',1,[tx,ty]);for(let j=ty-1;j<=ty+2;j++)for(let i=tx-1;i<=tx+2;i++)dirtyTile(j*MW+i);return;}}}
+    return;}
+  for(const o of ops)if(!o.tower&&!(o.built<1)&&!(o.rq&&o.rq.length)&&G.cr[1]>=700&&G.t>=A.towT){if(enqueueTower(o))A.towT=G.t+60;break;}
+  if(ops.some(o=>o.tower)&&G.t>=(A.tupT||0)){for(const id of ['tc1','tr1','thot','tc2','tr2','tc3','tr3']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300&&enqueueUpg(1,id))A.tupT=G.t+60;break;}}
+}
 // sousední dílky téhož týmu: bit 1 = +x, 2 = −x, 4 = +y, 8 = −y
 function fortMask(b){const x=b.tx,y=b.ty,nb=(xx,yy)=>{if(xx<0||yy<0||xx>=MW||yy>=MH)return false;const o=bOcc[yy*MW+xx];return !!(o&&o.fort&&o.team===b.team);};
   return (nb(x+1,y)?1:0)|(nb(x-1,y)?2:0)|(nb(x,y+1)?4:0)|(nb(x,y-1)?8:0);}
@@ -2288,7 +2350,7 @@ const scrW=(wx,wy)=>{const [ix,iy]=wIso(wx,wy);return [Math.round(ix-G.cam.x),Ma
 const scrT=(tx,ty)=>{const [ix,iy]=isoP(tx,ty);return [Math.round(ix-G.cam.x),Math.round(iy-G.cam.y)+VYh];};
 // logické souřadnice obrazovky (320×200) -> svět
 function s2w(lx,ly){const [tx,ty]=unIsoP(lx*HZ+G.cam.x,(ly-VY)*HZ+G.cam.y);return [tx*TS,ty*TS];}
-function bldScreen(b){const img=b.fort?fortImg(b):getBImg(b.type,b.side),[sx,sy]=scrT(b.tx,b.ty);return [sx-img.org[0],sy-img.org[1],img];}
+function bldScreen(b){const img=b.fort?fortImg(b):getBImg(b.tower?'tower':b.type,b.side),[sx,sy]=scrT(b.tx,b.ty);return [sx-img.org[0],sy-img.org[1],img];}
 function bldAtScreen(hx,hy,filter){
   const list=G.blds.filter(b=>(!filter||filter(b))&&(explored[b.ty*MW+b.tx]||explored[(b.ty+b.h-1)*MW+b.tx+b.w-1])).sort((a,b)=>(b.tx+b.ty+b.w+b.h)-(a.tx+a.ty+a.w+a.h));
   for(const b of list){const [bx,by,img]=bldScreen(b),lx=Math.floor(hx-bx),ly=Math.floor(hy-by);const [x0,y0,w,h]=img.bbox;
@@ -2375,6 +2437,13 @@ function drawGame(t){
         if(big)for(let k=0;k<8;k++)rc(g,sx+Math.round(Math.cos(k*.8)*r*1.6*p*1.3),yy+Math.round(Math.sin(k*1.3)*r*p*1.2)-Math.round(p*12),3,3,'#4a4a4a');
         g.globalAlpha=(1-p)*.5;pcirc(g,sx,yy-Math.round(12+p*22),Math.round(r*.8),'#5a5a60');g.globalAlpha=1;break;}
       case 'bloom':{if(!vis[tileXY(f.x,f.y)])break;for(let k=0;k<12;k++){const a=k*.53+p*3,rr=Math.round(p*44);g.globalAlpha=1-p;rc(g,sx+Math.round(Math.cos(a)*rr),sy+Math.round(Math.sin(a)*rr*.5),2,2,k%2?'#ffffff':'#b8d0f0');}g.globalAlpha=1;break;}
+      case 'tshot':{const [x2,y2]=scrW(f.x2,f.y2),ax=sx,ay=sy-f.h,bx=x2,by=y2-(f.ball?6:14),X=ax+(bx-ax)*p,Y=ay+(by-ay)*p-(f.ball?Math.sin(p*Math.PI)*26:Math.sin(p*Math.PI)*8);
+        if(f.ball){g.globalAlpha=.5;pcirc(g,Math.round(ax+(bx-ax)*Math.max(0,p-.08)),Math.round(ay+(by-ay)*Math.max(0,p-.08)-Math.sin(Math.max(0,p-.08)*Math.PI)*26),2,'#b0b0b8');g.globalAlpha=1;pcirc(g,Math.round(X),Math.round(Y),2,'#18181c');rc(g,Math.round(X)-1,Math.round(Y)-1,1,1,'#6a6a74');}
+        else{const dx=bx-ax,dy=(by-ay)-Math.cos(p*Math.PI)*8*Math.PI,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;for(let k=0;k<6;k++)rc(g,Math.round(X-ux*k),Math.round(Y-uy*k),1,1,k<1?'#d0d0d8':k>4?'#f0f0f0':'#6a4628');}break;}
+      case 'tflash':{g.globalAlpha=1-p;if(p<.25){pcirc(g,sx+10,sy-f.h+4,4,'#ffe080');pcirc(g,sx+10,sy-f.h+4,2,'#ffffff');}pcirc(g,sx+10+Math.round(p*10),sy-f.h-Math.round(p*14),3+Math.round(p*6),'#c8c8d0');g.globalAlpha=1;break;}
+      case 'pour':{for(let k=0;k<26;k++){const ph=(p*1.6+k/26)%1,side=k%4,ox=[-26,26,-14,14][side]+Math.round(Math.sin(k*1.7)*6),oy=[-2,-2,10,10][side];
+          const yy=sy-f.h+Math.round(ph*(f.h+oy)),a=p<.8?1:(1-p)*5;g.globalAlpha=a;rc(g,sx+ox,yy,2,3,f.z?(ph>.85?'#ffd060':'#f06020'):(ph>.85?'#ffe8a0':'#f0a040'));}
+        g.globalAlpha=Math.max(0,1-p)*.6;for(let k=0;k<4;k++)pcirc(g,sx+[-24,24,-12,12][k],sy+[-2,-2,10,10][k]-Math.round(p*16),3+Math.round(p*5),f.z?'#3a3a40':'#b0a080');g.globalAlpha=1;break;}
       case 'chips':{for(let k=0;k<9;k++){const a=f.seed+k*.7,r=p*(10+k%3*5),ox=Math.round(Math.cos(a)*r),oy=Math.round(Math.sin(a)*r*.5)-Math.round(Math.sin(p*Math.PI)*(10+k%4*3))-6;
         g.globalAlpha=1-p*p;rc(g,sx+ox,sy+oy,k%3?2:3,2,f.stone?(k%2?'#8d8f94':'#5c5e64'):(k%2?'#7a5230':'#a07850'));}g.globalAlpha=1;break;}
       case 'marker':{const r=Math.round(4+p*10),c=f.enemy?'#ff5040':'#80ff80';rc(g,sx-r,sy,4,2,c);rc(g,sx+r-3,sy,4,2,c);rc(g,sx,sy-r/2,2,3,c);rc(g,sx,sy+r/2-2,2,3,c);break;}
@@ -2552,7 +2621,7 @@ function drawMinimapIso(radar){
     const x=MMC.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);if(MMB)x.drawImage(MMB,0,0);
     // budovy: malé obrázky + obrys v barvě strany
     const tc=sd=>sd==='z'?'#e04040':'#6090f0';
-    for(const b of G.blds){if(!explored[b.ty*MW+b.tx])continue;if(b.fort){const [ix,iy]=isoP(b.tx+.5,b.ty+.5);x.fillStyle=tc(b.side);x.fillRect(Math.round(ix*s)-1,Math.round(iy*s)-1,2,2);continue;}const img=getBImg(b.type,b.side),[ix,iy]=isoP(b.tx,b.ty);
+    for(const b of G.blds){if(!explored[b.ty*MW+b.tx])continue;if(b.fort){const [ix,iy]=isoP(b.tx+.5,b.ty+.5);x.fillStyle=tc(b.side);x.fillRect(Math.round(ix*s)-1,Math.round(iy*s)-1,2,2);continue;}const img=getBImg(b.tower?'tower':b.type,b.side),[ix,iy]=isoP(b.tx,b.ty);
       x.imageSmoothingEnabled=true;x.drawImage(img.body,(ix-img.org[0])*s,(iy-img.org[1])*s,img.width*s,img.height*s);
       const p=[isoP(b.tx,b.ty),isoP(b.tx+b.w,b.ty),isoP(b.tx+b.w,b.ty+b.h),isoP(b.tx,b.ty+b.h)];x.strokeStyle=tc(b.side);x.lineWidth=1;x.beginPath();p.forEach(([a,c],q)=>q?x.lineTo(a*s,c*s):x.moveTo(a*s,c*s));x.closePath();x.stroke();}
     // mlha: mřížka MW×MH roztažená do kosočtverce s vyhlazením = měkké okraje
@@ -2614,7 +2683,7 @@ function drawPanel(t){
   const iy=64;inset(X+3,iy,74,54,G.side==='k'?'rgba(6,10,24,.72)':'rgba(10,6,3,.62)');
   if(G.selB){
     const b=G.selB,d=BDEF[b.type],pct=Math.floor(b.hp/b.maxhp*100),own=b.team===0;
-    txt(fit(bname(b.type,b.side)+(own?'':' (nepřítel)'),8,70),X+5,iy+1,8,own?'#f0e4c8':'#f0a090');
+    txt(fit(bnameB(b)+(own?'':' (nepřítel)'),8,70),X+5,iy+1,8,own?'#f0e4c8':'#f0a090');
     inset(X+5,iy+10,30,26);G.panelThumb={b,x:X+6,y:iy+11,w:28,h:24};
     txt(`Stav ${pct} %`,X+38,iy+10,7,pct>=100?'#90e070':pct>50?'#e0d080':'#f08060');
     const pw=d.pw||0,plant=own&&pw>0,PL=plant?powerLoad(0):null;
@@ -2662,7 +2731,7 @@ function drawPanel(t){
     if(G.sel.some(u=>u.type==='pytlak'))btn(X+53,iy+42,24,11,'Jáma',placeTrap,{size:7,tip:'Vlčí jáma · 25 grošů'});
     else if(G.sel.some(u=>u.type==='povoz'))btn(X+53,iy+42,24,11,'Domů',()=>{for(const u of G.sel)if(u.type==='povoz'){u.st='toRef';u.path=null;}},{size:7});
   }else if(!G.selB)btn(X+3,iy+42,36,11,'Vojsko',selectAllArmy,{size:7,tip:'Vybrat celé vojsko'});
-  const sm=G.selB&&(G.selB.type==='smith'||(G.selB.type==='yard'&&G.phase>=2))&&G.selB.team===0&&!(G.selB.built<1)?G.selB:null;
+  const sm=G.selB&&(G.selB.type==='smith'||G.selB.type==='outpost'||(G.selB.type==='yard'&&G.phase>=2))&&G.selB.team===0&&!(G.selB.built<1)?G.selB:null;
   if(sm){drawUpgList(sm,X,t);return;}
   // záložky
   btn(X+3,120,36,11,'Stavby',()=>{G.tab='b';},{size:7,col:G.tab==='b'?(z?'#8a6040':'#5a6a90'):undefined});
@@ -2682,6 +2751,7 @@ const UPGICO={img:null,grey:null};
 {const im=new Image();im.onload=()=>{UPGICO.img=im;const c=mk(im.width,im.height),x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height),p=d.data;
   for(let i=0;i<p.length;i+=4){const l=(p[i]*.3+p[i+1]*.59+p[i+2]*.11)*.62;p[i]=p[i+1]=p[i+2]=l;}x.putImageData(d,0,0);UPGICO.grey=c;};im.src='px/upg_icons.png';}
 function drawUpgList(b,X,t){
+  if(b.type==='outpost'){drawTowerPanel(b,X,t);return;}
   const z=G.side==='z',yd=b.type==='yard',Q=upgQ(b),qmax=yd?3:5,LST=(yd?YUPG:UPG)[G.side],row=(z?0:1)+(yd?2:0);
   txt(yd?(z?'Vylepšení sluje':'Vylepšení tvrze'):(z?'Vylepšení kovárny':'Vylepšení zbrojnice'),X+40,121,7,'#e0c070','center');
   LST.forEach((u,k)=>{const cx=X+3+(k%3)*25,cy=131+Math.floor(k/3)*25,st=upgState(0,u.id),q=Q.findIndex(e=>e.kind==='r'&&e.type===u.id);
@@ -2705,6 +2775,52 @@ function drawUpgList(b,X,t){
   });
   if(Q.length){const it=Q[0],ud=upgDef(G.side,it.type);txt(fit(ud.s||ud.n,7,Q.length>1?62:74),X+3,182,7,'#e0d080');rc(g,X+3,191,74,3,'#101010');rc(g,X+3,191,Math.round(74*it.p),3,'#90e070');
     if(Q.length>1)txt(`+${Q.length-1}`,X+77,182,7,'#a8a090','right');}
+}
+// panel hlásky / obranné věže: přestavba, dostřel I–III, kadence I–III, smola / žhavý písek
+function drawTowerPanel(b,X,t){
+  const z=G.side==='z',TL=TUPG[G.side],row=z?4:5,gold=z?'#c8a050':'#8ca0d0',Q=upgQ(b);
+  const icon=(k,cx,cy,grey)=>{rc(g,cx-1,cy-1,26,26,'#0a0806');const im=grey?UPGICO.grey:UPGICO.img;if(im)g.drawImage(im,k*48,row*48,48,48,cx,cy,24,24);else rc(g,cx,cy,24,24,'#1a140e');};
+  const frame=(cx,cy,w,h,c)=>{rc(g,cx-1,cy-1,w+2,1,c);rc(g,cx-1,cy+h,w+2,1,c);rc(g,cx-1,cy-1,1,h+2,c);rc(g,cx+w,cy-1,1,h+2,c);};
+  const hovAt=(x,y)=>UI.hover&&UI.hover.x===x&&UI.hover.y===y;
+  if(!b.tower){const d=TL[0],q=Q.length?Q[0]:null,can=!q&&G.cr[0]>=d.cost,cx=X+3,cy=131;
+    txt('Přestavba hlásky',X+40,121,7,'#e0c070','center');icon(0,cx,cy,false);
+    if(q){g.globalAlpha=.2;rc(g,cx,cy,24,24,'#000');const h=Math.round(24*q.p);g.globalAlpha=.3;rc(g,cx,cy+24-h,24,h,'#f0d070');g.globalAlpha=1;}
+    else if(!can){g.globalAlpha=.45;rc(g,cx,cy,24,24,'#000');g.globalAlpha=1;}
+    frame(cx,cy,24,24,q?'#e0d080':hovAt(cx,cy)?'#fff4d0':can?gold:'#4a4238');
+    UI.btns.push({x:cx,y:cy,w:24,h:24,tipL:[[d.n,'#f0d070'],[d.d,'#f0e4c8'],q?[`Staví se – ${Math.floor(q.p*100)} %`,'#e0d080']:[`Cena ${d.cost} grošů · ${d.time} s`,G.cr[0]>=d.cost?'#c8c0a0':'#f08060'],q?['','#000']:[can?'Kliknutím zadáte.':'Nedostatek grošů.','#a8a090']],
+      fn:()=>{if(q)return;if(enqueueTower(b))sfx('ok');else{sfx('err');msg('Nedostatek grošů.','#ff7060');}}});
+    txt(fit(d.n,7,46),X+30,132,7,'#f0e4c8');txt(`${d.cost} gr · ${d.time} s`,X+30,141,6,G.cr[0]>=d.cost?'#c8c0a0':'#f08060');
+    if(q){txt(`Staví se ${Math.floor(q.p*100)} %`,X+30,149,6,'#e0d080');rc(g,X+3,160,74,3,'#101010');rc(g,X+3,160,Math.round(74*q.p),3,'#90e070');}
+    else txt(fit(z?'Střílí šípy':'Střílí z děla',6,46),X+30,149,6,'#a8a090');
+    return;}
+  txt('Vylepšení věží',X+40,121,7,'#e0c070','center');
+  const lr=tLvl(0,'tr'),lc=tLvl(0,'tc'),cd=(z?1.0:3.2)*(1-.15*lc);
+  [{p:'tr',k:1,n:'Dostřel',lv:lr,info:`Dosah věží: ${5+lr} políček.`},{p:'tc',k:2,n:'Kadence',lv:lc,info:z?`Šíp každých ${cd.toFixed(2).replace('.',',')} s.`:`Výstřel z děla každých ${cd.toFixed(1).replace('.',',')} s.`}].forEach((c,ci)=>{
+    const cx=X+3+ci*25,cy=131;icon(c.k,cx,cy,false);frame(cx,cy,24,24,c.lv===3?'#90e070':'#4a4238');
+    UI.btns.push({x:cx,y:cy,w:24,h:24,fn:()=>{},tipL:[[`${c.n} – úroveň ${c.lv} ze 3`,'#f0d070'],[c.info,'#f0e4c8'],['Další úrovně kupujte tlačítky I, II, III pod ikonou. Platí pro všechny vaše věže.','#a8a090']]});
+    ['1','2','3'].forEach((lv,li)=>{const id=c.p+lv,u=upgDef(G.side,id),st=upgState(0,id),q=Q.findIndex(e=>e.type===id),bx=cx,by=157+li*9;
+      const can=st==='none'&&G.cr[0]>=u.cost&&Q.length<3,hov=hovAt(bx,by);
+      const bg=st==='done'?'#2e5a22':st==='queued'?'#6a5a20':can?(z?'#5a3a1e':'#2a3a5a'):'#241e1a';
+      rc(g,bx,by,24,8,bg);frame(bx,by,24,8,st==='done'?'#90e070':st==='queued'?'#e0d080':hov&&can?'#fff4d0':can?gold:'#3a3228');
+      if(st==='queued'&&q===0)rc(g,bx,by+7,Math.round(24*Q[0].p),1,'#90e070');
+      txt(['I','II','III'][li],bx+12,by,7,st==='done'?'#c8f0b0':st==='locked'?'#6a6050':can||st==='queued'?'#f0e4c8':'#a08070','center');
+      const L=[[u.n,'#f0d070'],[u.d,'#f0e4c8']];
+      if(st==='done')L.push(['Hotovo.','#90e070']);else if(st==='queued')L.push([q===0?`Pracuje se – ${Math.floor(Q[0].p*100)} %`:'Čeká ve frontě.','#e0d080']);
+      else if(st==='locked')L.push([`Nejdřív: ${upgDef(G.side,u.req).n}`,'#d09070']);
+      else{L.push([`Cena ${u.cost} grošů · ${u.time} s`,G.cr[0]>=u.cost?'#c8c0a0':'#f08060']);L.push([Q.length>=3?'Fronta je plná.':G.cr[0]<u.cost?'Nedostatek grošů.':'Kliknutím zadáte.','#a8a090']);}
+      UI.btns.push({x:bx,y:by,w:24,h:8,tipL:L,fn:()=>{if(st!=='none')return;if(enqueueUpg(0,id))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek grošů.':'Fronta je plná.','#ff7060');}}});});});
+  {const u=TL[7],st=upgState(0,'thot'),q=Q.findIndex(e=>e.type==='thot'),cx=X+53,cy=131,can=st==='none'&&G.cr[0]>=u.cost&&Q.length<3;icon(3,cx,cy,false);
+    if(st==='queued'){g.globalAlpha=q===0?.2:.5;rc(g,cx,cy,24,24,'#000');g.globalAlpha=1;if(q===0){const h=Math.round(24*Q[0].p);g.globalAlpha=.3;rc(g,cx,cy+24-h,24,h,'#f0d070');g.globalAlpha=1;}}
+    else if(st==='none'&&!can){g.globalAlpha=.45;rc(g,cx,cy,24,24,'#000');g.globalAlpha=1;}
+    frame(cx,cy,24,24,st==='done'?'#90e070':st==='queued'?'#e0d080':hovAt(cx,cy)?'#fff4d0':can?gold:'#4a4238');
+    if(st==='done'){rc(g,cx+16,cy+16,8,8,'#0a0806');const C='#70e050';for(const [a,b2] of [[17,20],[18,21],[19,22],[20,21],[21,20],[22,19],[22,18]])rc(g,cx+a,cy+b2,1,1,C);}
+    const L=[[u.n,'#f0d070'],[u.d,'#f0e4c8']];
+    if(st==='done')L.push(['Hotovo.','#90e070']);else if(st==='queued')L.push([q===0?`Pracuje se – ${Math.floor(Q[0].p*100)} %`:'Čeká ve frontě.','#e0d080']);
+    else{L.push([`Cena ${u.cost} grošů · ${u.time} s`,G.cr[0]>=u.cost?'#c8c0a0':'#f08060']);L.push([Q.length>=3?'Fronta je plná.':G.cr[0]<u.cost?'Nedostatek grošů.':'Kliknutím zadáte.','#a8a090']);}
+    UI.btns.push({x:cx,y:cy,w:24,h:24,tipL:L,fn:()=>{if(st!=='none')return;if(enqueueUpg(0,'thot'))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek grošů.':'Fronta je plná.','#ff7060');}}});
+    txt(`Dosah ${5+lr}`,X+54,158,6,'#c8c0a0');txt(`${cd.toFixed(1).replace('.',',')} s`,X+54,166,6,'#c8c0a0');
+    if(b.tOff&&(G.t*2|0)%2===0)txt('Bez energie',X+53,174,6,'#ff5040');}
+  if(Q.length){const it=Q[0],ud=upgDef(G.side,it.type);txt(fit(ud.n,7,Q.length>1?62:74),X+3,185,7,'#e0d080');rc(g,X+3,194,74,2,'#101010');rc(g,X+3,194,Math.round(74*it.p),2,'#90e070');if(Q.length>1)txt(`+${Q.length-1}`,X+77,185,7,'#a8a090','right');}
 }
 // bublina s popisem (víc řádků) vedle kurzoru
 function drawBubble(L){const w=152,rows=[];for(const [s0,c] of L)for(const l of wrap(s0,7,w-8))rows.push([l,c]);
@@ -2803,7 +2919,7 @@ function frame(now){
     hx.drawImage(WC,0,VYh,VWh,VHh,0,Math.round(VY*R),Math.round(VW*R),Math.round(VH*R));G.worldDrawn=false;}
   if(UIBGD){const b=UIBGD,k=R/2;hx.fillStyle='#000';hx.fillRect(0,0,cv.width,cv.height);sharpDraw(hx,b.img,Math.round(b.x*k),Math.round(b.y*k),Math.round(b.w*k),Math.round(b.h*k));UIBGD=null;}
   if(Math.abs(R/2-Math.round(R/2))<.01){hx.imageSmoothingEnabled=false;hx.drawImage(lo,0,0,cv.width,cv.height);}else sharpDraw(hx,lo,0,0,cv.width,cv.height,true);
-  if(scene==='game'&&G&&G.panelThumb){const p=G.panelThumb,img=p.b.fort?fortImg(p.b):getBImg(p.b.type,p.b.side),[x0,y0,w,h]=img.bbox,sc=Math.min(p.w/w,p.h/h),dw=w*sc,dh=h*sc;
+  if(scene==='game'&&G&&G.panelThumb){const p=G.panelThumb,img=p.b.fort?fortImg(p.b):getBImg(p.b.tower?'tower':p.b.type,p.b.side),[x0,y0,w,h]=img.bbox,sc=Math.min(p.w/w,p.h/h),dw=w*sc,dh=h*sc;
     hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality='high';hx.drawImage(img.body,x0,y0,w,h,(p.x+(p.w-dw)/2)*R,(p.y+(p.h-dh)/2)*R,dw*R,dh*R);G.panelThumb=null;}
   if(scene==='game'&&G&&G.mmDraw){const m=G.mmDraw;hx.save();hx.beginPath();hx.rect(246*R,4*R,68*R,56*R);hx.clip();hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality='high';hx.drawImage(m.img,m.x*R,m.y*R,m.w*R,m.h*R);hx.restore();G.mmDraw=null;}
   flushTexts();
