@@ -240,6 +240,7 @@ const BDEF={
   outpost:{n:{z:'Hláska',k:'Hláska'},w:2,h:2,hp:300,cost:250,time:13,pw:-30,sight:8,phase:2},
   smith:{n:{z:'Lesní kovárna',k:'Zbrojnice'},w:2,h:2,hp:400,cost:300,time:14,pw:-25,sight:4,phase:2},
   tower:{n:{z:'Obranná věž',k:'Dělová věž'},w:2,h:2,hp:550,pw:-30,sight:8},
+  supply:{n:{z:'Salaš',k:'Špýchar'},w:2,h:2,hp:350,cost:200,time:12,pw:0,sight:3},
   stash:{n:{z:'Zbojnická skrýš',k:'Pokladnice'},w:1,h:1,hp:260,cost:150,time:8,pw:0,sight:2,any:true},
   slab4:{n:{z:'Velké povaly',k:'Velká dlažba'},w:4,h:4,cost:80,time:5,slab:true,req:'slab4'},
   wall:{n:{z:'Palisáda',k:'Hradba'},w:1,h:1,hp:250,hpS:{z:250,k:400},cost:20,pw:-2,sight:1,fort:true,req:'fort'},
@@ -247,7 +248,7 @@ const BDEF={
 };
 const PRODUCER={kamenomet:'stable',povoz:'refinery',valaska:'barracks',pytlak:'barracks',drab:'barracks',musket:'barracks',zved:'stable',kyrys:'stable'};
 const ROSTER={z:['povoz','valaska','pytlak','zved','kamenomet'],k:['povoz','drab','musket','kyrys']};
-const BLIST=['slab','slab4','power','refinery','stash','barracks','stable','outpost','smith','wall'];
+const BLIST=['slab','slab4','power','refinery','stash','supply','barracks','stable','outpost','smith','wall'];
 // ---------- Kovárna / zbrojnice: vylepšení ----------
 const UPG={
   z:[{id:'atk1',n:'Kalené valašky',d:'Ogaři a Ondráš +20 % útok',cost:80,time:20,ic:'atk'},
@@ -876,6 +877,8 @@ function cannonDir(b,tx,ty){const [cx,cy]=towerTop(b),dx=(tx-cx)/16,dy=(ty-cy)/1
 function drawCannon(b,bx,by,src,t){if(!CANNON.ok)return;const d=b.aimD==null?1:b.aimD,c=CANNON.cell,[px,py]=CANNON.plat,a=Math.PI/2-d*Math.PI/4;
   const rk=b.recT!=null?Math.max(0,1-(G.t-b.recT)/.3):0,ox=-Math.cos(a)*4*rk,oy=-Math.sin(a)*2*rk;
   g.drawImage(CANNON.img,d*c,0,c,c,Math.round(bx+px-CANNON.piv[0]+ox),Math.round(by+py-CANNON.piv[1]+oy),c,c);g.drawImage(cannonFront(src),bx,by);}
+PXM.bld.supply_z={org:[80,96],baseY:162,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
+PXM.bld.supply_k={org:[80,96],baseY:162,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
 PXM.bld.stash_z={org:[48,72],baseY:104,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
 PXM.bld.stash_k={org:[48,72],baseY:104,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
 (function(){const L=[...Object.keys(PXM.units),...Object.keys(PXM.wagon),...Object.keys(PXM.bld).map(k=>'b_'+k)];let n=0,bad=0;
@@ -1095,7 +1098,7 @@ function bldDamaged(fin){
   x.fillStyle='rgba(30,22,14,.14)';x.fillRect(0,0,c.width,c.height);
   const out=mk(fin.width,fin.height),ox=out.getContext('2d');ox.drawImage(fin,0,0);ox.drawImage(c,0,0);return out;
 }
-function getBImg(type,side){const k=type+side;if(!BIMG[k]){const b=(PX.ready&&PXM.bld[type+'_'+side]&&PX.img['b_'+type+'_'+side])?pxBld(type,side):genBld(type==='tower'?'outpost':type==='stash'?'power':type,side);BIMG[k]=b;b.shadow=bldShadow(b.px?pxShadowSrc(b.body,b.baseY):b.body,b.baseY);b.dmg=bldDamaged(b);
+function getBImg(type,side){const k=type+side;if(!BIMG[k]){const b=(PX.ready&&PXM.bld[type+'_'+side]&&PX.img['b_'+type+'_'+side])?pxBld(type,side):genBld(type==='tower'?'outpost':type==='stash'||type==='supply'?'barracks':type,side);BIMG[k]=b;b.shadow=bldShadow(b.px?pxShadowSrc(b.body,b.baseY):b.body,b.baseY);b.dmg=bldDamaged(b);
     const bd=b.body,d=bd.getContext('2d').getImageData(0,0,bd.width,bd.height).data;let x0=1e9,y0=1e9,x1=0,y1=0;for(let yy=0;yy<bd.height;yy++)for(let xx=0;xx<bd.width;xx++)if(d[(yy*bd.width+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy;}b.bbox=[x0,y0,x1-x0+1,y1-y0+1];}
   return BIMG[k];}
 
@@ -1751,8 +1754,14 @@ function powerFactor(team){const p=power(team);if(p.d===0)return 1;return Math.m
 function producerFor(team,type){return G.blds.find(b=>b.team===team&&b.type===PRODUCER[type]);}
 function yardOf(team){return G.blds.find(b=>b.team===team&&b.type==='yard');}
 function unlocked(item){const d=BDEF[item]||DEF[item];if(d.req&&!hasUpg(0,d.req))return false;return !d.phase||G.phase>=d.phase;}
+// zásobování: kolik lidí strana uživí (základna 10, koliba/kasárna 8, konírna/stáj 6, salaš/špýchar 10, nejvýš 80)
+const SUP={yard:10,barracks:8,stable:6,supply:10},SUP_MAX=80;
+function popOf(type){const d=DEF[type];return d.harv||d.hero?0:d.siege?3:d.cls==='horse'?2:1;}
+function popCap(team){let c=0;for(const b of G.blds)if(b.team===team&&b.hp>0&&!(b.built<1))c+=SUP[b.type]||0;return Math.min(SUP_MAX,c);}
+function popUsed(team){let n=0;for(const u of G.units)if(u.team===team&&u.hp>0&&!u.dead)n+=popOf(u.type);for(const b of G.blds)if(b.team===team&&b.q)for(const q of b.q)if(q.kind==='u')n+=popOf(q.type);return n;}
 function enqueueUnit(team,type){
   const p=producerFor(team,type);if(!p)return false;
+  if(popOf(type)&&popUsed(team)+popOf(type)>popCap(team))return false;
   if(p.q.length>=5)return false;const c=DEF[type].cost;if(G.cr[team]<c)return false;
   G.cr[team]-=c;p.q.push({type,kind:'u',p:0});return true;
 }
@@ -1885,7 +1894,7 @@ function aiUpdate(dt){
     if(yd&&!(yd.rq&&yd.rq.length)&&G.t>=(A.yupT||0)){for(const id of ['wag','fort','sight','area','slab4']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300+D.res){enqueueUpg(1,id);A.yupT=G.t+(D.smart?55:D.res>0?120:80);}break;}}
     if(hasUpg(1,'fort')&&!A.fortDone&&G.cr[1]>=320){A.fortDone=true;aiBuildFort();}}
   if(G.phase===2)aiTowers(A,side,myB);
-  aiStash(A,myB);
+  aiStash(A,myB);aiSupply(A,myB);
   if(D.smart)aiRebuild(A,myB);
   const army=myU.filter(u=>!DEF[u.type].harv&&!DEF[u.type].hero);
   const bar=myB.find(b=>b.type==='barracks'),st=myB.find(b=>b.type==='stable');
@@ -2164,7 +2173,7 @@ function worldClick(p,shift){
   G.sel=[];G.selB=null;
 }
 // zvuk, který budovu charakterizuje
-function bldSound(b){const k={stash_z:'b_coins',stash_k:'b_coins',yard_z:'b_cave',yard_k:'b_bell',power_z:'b_fire',power_k:'b_mill',refinery_z:'b_smith',refinery_k:'b_coins',barracks_z:'b_horn',barracks_k:'b_drum',stable_z:'b_stable',stable_k:'b_stable',outpost_z:'b_tower',outpost_k:'b_tower',smith_z:'b_anvil',smith_k:'b_anvil'}[b.type+'_'+b.side];sfx(k||'sel');}
+function bldSound(b){const k={supply_z:'b_stable',supply_k:'b_stable',stash_z:'b_coins',stash_k:'b_coins',yard_z:'b_cave',yard_k:'b_bell',power_z:'b_fire',power_k:'b_mill',refinery_z:'b_smith',refinery_k:'b_coins',barracks_z:'b_horn',barracks_k:'b_drum',stable_z:'b_stable',stable_k:'b_stable',outpost_z:'b_tower',outpost_k:'b_tower',smith_z:'b_anvil',smith_k:'b_anvil'}[b.type+'_'+b.side];sfx(k||'sel');}
 function boxSelect(x0,y0,x1,y1,shift){
   const ax=Math.min(x0,x1)*HZ,bx=Math.max(x0,x1)*HZ,ay=Math.min(y0,y1)*HZ,by=Math.max(y0,y1)*HZ;
   let s=G.units.filter(u=>{if(u.team!==0)return false;const [sx,sy]=scrW(u.x,u.y);return sx>=ax&&sx<=bx&&sy-12>=ay-8&&sy-12<=by;});
@@ -2254,6 +2263,10 @@ function aiLaunch(A,D,squad){squad=squad.filter(u=>!u.escort);if(!squad.length)r
     squad.forEach((u,i)=>{u.wave=true;orderAmove(u,i<h?t1:t2);});}
   else for(const u of squad){u.wave=true;orderAmove(u,t1);}
   A.wave++;}
+function aiSupply(A,myB){if(G.t<(A.supT||0)||popCap(1)>=SUP_MAX)return;if(popUsed(1)<popCap(1)-2||G.cr[1]<260)return;
+  if(myB.some(b=>b.type==='supply'&&b.built<1))return;A.supT=G.t+20;const y=yardOf(1);if(!y)return;
+  for(let r=3;r<12;r++)for(let k=0;k<32;k++){const a=k/32*6.283+r*.7,tx=Math.round(y.tx+Math.cos(a)*r),ty=Math.round(y.ty+Math.sin(a)*r);
+    if(canPlace('supply',tx,ty,1)){G.cr[1]-=200;makeBld('supply',1,tx,ty,false);return;}}}
 function aiStash(A,myB){const cap=treasury(1);if(G.cr[1]<cap*.8||G.cr[1]<150||G.t<(A.stT||0))return;
   if(myB.some(b=>b.type==='stash'&&b.built<1))return;A.stT=G.t+30;const y=yardOf(1);if(!y)return;
   if(myB.filter(b=>b.type==='stash').length>=8)return;
@@ -2903,7 +2916,8 @@ function drawPanel(t){
     const PL=powerLoad(0),p=PL.p;txt('Energie',X+5,iy+1,8,'#f0e4c8');energyGauge(X+5,iy+11,70,PL.load);
     txt(`${Math.round(p.s)} / ${p.d}`,X+5,iy+17,7,'#a8a090');txt(`${Math.min(999,Math.round(PL.load*100))} %`,X+75,iy+17,7,loadCol(PL.load),'right');
     UI.btns.push({x:X+3,y:iy+9,w:74,h:16,fn:()=>{},tip:powerTip()});
-    txt(G.phase===1?'Fáze I':'Fáze II',X+5,iy+24,7,'#a8a090');
+    {const pu=popUsed(0),pc=popCap(0),full=pu>=pc;txt('Vojsko',X+5,iy+24,7,'#a8a090');txt(`${pu} / ${pc}`,X+75,iy+24,7,full?((G.t*2|0)%2?'#ff7050':'#f0a050'):'#e0d0a0','right');
+      UI.btns.push({x:X+3,y:iy+23,w:74,h:9,fn:()=>{},tipL:[[`Vojsko: ${pu} z ${pc} míst`,'#f0e4c8'],['Místa dává základna (10), '+bname('barracks',G.side).toLowerCase()+' (8), '+bname('stable',G.side).toLowerCase()+' (6) a '+bname('supply',G.side).toLowerCase()+' (10), nejvýš 80.','#c8c0a0'],['Jízda zabere 2 místa, kamenomet 3, povozy nic.','#a8a090']]});}
     txt(fit(z?'Ondráš musí žít':'Zajmi Ondráše',7,70),X+5,iy+32,7,'#c8b890');
   }
   if(G.sel.length){
@@ -3025,7 +3039,7 @@ function iconImg(it){
 function drawIcon(it,x,y,t,IH=20){
   const isBl=!!BDEF[it],team=0;
   let prod,cost,tip,state=null,prog=0,count=0;
-  if(isBl){prod=yardOf(0);cost=BDEF[it].cost;tip=BDEF[it].fort?`${bname(it,G.side)} · ${cost} tol./dílek · do 8 polí od budov · táhni = řada, klik na dílek = brána (+40 tol.)`:BDEF[it].any?`${bname(it,G.side)} · ${cost} tol. · pojme 2500 tolarů · stavět jde i v lese a na louce`:`${bname(it,G.side)} · ${cost} tol.`;
+  if(isBl){prod=yardOf(0);cost=BDEF[it].cost;tip=BDEF[it].fort?`${bname(it,G.side)} · ${cost} tol./dílek · do 8 polí od budov · táhni = řada, klik na dílek = brána (+40 tol.)`:it==='supply'?`${bname(it,G.side)} · ${cost} tol. · uživí dalších 10 mužů`:BDEF[it].any?`${bname(it,G.side)} · ${cost} tol. · pojme 2500 tolarů · stavět jde i v lese a na louce`:`${bname(it,G.side)} · ${cost} tol.`;
     if(prod){if(prod.ready===it)state='ready';else if(prod.q[0]&&prod.q[0].type===it){state='prog';prog=prod.q[0].p;}}}
   else{prod=producerFor(0,it);cost=DEF[it].cost;tip=`${DEF[it].name} · ${cost} tol.`+(prod?'':` · chybí ${bname(PRODUCER[it],G.side)}`);
     if(prod){count=prod.q.filter(q=>q.type===it).length;if(prod.q[0]&&prod.q[0].type===it){state='prog';prog=prod.q[0].p;}}}
@@ -3039,6 +3053,7 @@ function drawIcon(it,x,y,t,IH=20){
       G.cr[0]-=cost;prod.q.push({type:it,kind:'b',p:0});sfx('click');
     }else{
       if(G.cr[0]<cost){msg('Málo tolarů!','#ff7060');sfx('err');return;}
+      if(popOf(it)&&popUsed(0)+popOf(it)>popCap(0)){msg(popCap(0)>=SUP_MAX?'Víc vojska už neuživíme – to je maximum.':(G.side==='z'?'Víc lidí neuživíme! Postavte salaš.':'Víc vojska neuživíme! Postavte špýchar.'),'#ff9050');sfx('err');return;}
       if(!enqueueUnit(0,it)){msg('Fronta je plná.','#e0c060');sfx('err');return;}sfx('click');
     }
   };
@@ -3114,7 +3129,7 @@ initGfx();genTitle();
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('10px VT323'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
 
 // Testovací háčky
-window.__game={setDiff,passable,orderMove,makeUnit,orderAttack,applyUpg,treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
+window.__game={popUsed,popCap,setDiff,passable,orderMove,makeUnit,orderAttack,applyUpg,treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
 </script>
 </body>
 </html>
