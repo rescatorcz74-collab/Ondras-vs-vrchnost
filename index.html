@@ -1466,10 +1466,10 @@ function isB(e){return !!(e&&e.isB);}
 
 function newGame(side){
   const ai=side==='z'?'k':'z';
-  G={side,aiSide:ai,sides:[side,ai],t:0,phase:1,cr:[1200,1600],units:[],blds:[],fx:[],traps:[],rubble:new Set(),
+  G={side,aiSide:ai,sides:[side,ai],t:0,phase:1,diff:DIFF_LV,cr:[1200,DIFFS[DIFF_LV].cr],units:[],blds:[],fx:[],traps:[],rubble:new Set(),
     sel:[],selB:null,cam:{x:0,y:0},placing:null,tab:'b',msg:null,goalT:0,speed:1,formation:[false,false],
     stats:{mined:[0,0],lost:[0,0],killed:[0,0]},alertT:-99,fullT:-99,powT:-99,nextId:1,lastClick:{t:0,id:0},
-    ai:{tick:0,nextWave:200,wave:0,alert:null,amb:new Set()},visT:0,mmT:0,upg:[{},{}]};
+    ai:{tick:0,nextWave:DIFFS[DIFF_LV].first,wave:0,alert:null,amb:new Set()},visT:0,mmT:0,upg:[{},{}]};
   genMap();bOcc=new Array(MW*MH).fill(null);explored=new Uint8Array(MW*MH);vis=new Uint8Array(MW*MH);
   const pl=LAYOUT[side],al=LAYOUT[ai];
   addB('yard',0,pl.yard);
@@ -1825,6 +1825,42 @@ function ambushSpots(n){
   for(let k=0;k<cand.length&&out.length<n;k++){const i=cand[(k*7)%cand.length][0];if(!G.ai.amb.has(i)){G.ai.amb.add(i);out.push(i);}}
   return out;
 }
+// ---------- Obtížnost počítače ----------
+// bez podvádění: Těžká má stejné hospodářství jako Střední, je silnější jen tempem a chováním
+const DIFFS=[
+  {n:'Snadná',cr:1000,inc:0,cap:[6,10],first:300,gap:[180,180],sqK:[2,1,0],res:250,tick:.8,smart:false},
+  {n:'Střední',cr:1600,inc:1,cap:[8,14],first:200,gap:[130,100],sqK:[3,1,1],res:0,tick:.5,smart:false},
+  {n:'Těžká',cr:1600,inc:1,cap:[10,18],first:150,gap:[95,80],sqK:[4,1,1],res:-120,tick:.3,smart:true}];
+let DIFF_LV=1;try{const r=localStorage.getItem('vb_diff'),v=+r;if(r!==null&&r!==''&&v>=0&&v<=2)DIFF_LV=v;}catch(e){}
+function DF(){return DIFFS[G&&G.diff!=null?G.diff:DIFF_LV];}
+function setDiff(v){DIFF_LV=v;try{localStorage.setItem('vb_diff',String(v));}catch(e){}}
+// Těžká: útok na slabé místo (tavírna, povozy, budova bez obrany) místo nejbližší budovy
+function aiWeakTarget(){const ay=LAYOUT[G.aiSide].yard;let best=null,bs=1e18;
+  const def=(x,y)=>{let n=0;for(const u of G.units)if(u.team===0&&u.hp>0&&!DEF[u.type].harv&&Math.hypot(u.x-x,u.y-y)<9*16)n++;for(const b of G.blds)if(b.team===0&&b.tower&&Math.hypot(b.cx-x,b.cy-y)<(towerRange(0,b.side)+1)*16)n+=b.side==='k'?2:3;return n;};
+  for(const b of G.blds){if(b.team!==0||b.fort||b.hp<=0)continue;const val=b.type==='refinery'?3:b.type==='power'?2:b.type==='stash'?2:1;
+    const sc=def(b.cx,b.cy)*400-val*300+Math.hypot(b.tx-ay[0],b.ty-ay[1])*4;if(sc<bs){bs=sc;best=b;}}
+  for(const u of G.units)if(u.team===0&&u.type==='povoz'&&u.hp>0){const sc=def(u.x,u.y)*400-500+Math.hypot(u.x/16-ay[0],u.y/16-ay[1])*4;if(sc<bs){bs=sc;best=u;}}
+  if(!best)return playerTarget();return isB(best)?targetTile(best):tidx(best);}
+// Těžká: obnova zničených budov na původních místech
+function aiRebuild(A,myB){if(G.t<(A.rbT||0))return;A.rbT=G.t+8;const L=LAYOUT[G.aiSide];
+  const want=[['refinery','refinery'],['power','power'],['power','power2'],['barracks','barracks'],['stable','stable'],['yard','yard']];if(G.phase===2)want.push(['smith','smith']);
+  for(const [type,key] of want){const p=L[key],d=BDEF[type];if(myB.some(b=>b.type===type&&b.tx===p[0]&&b.ty===p[1]))continue;
+    const cost=d.cost||300;if(G.cr[1]<cost+100)return;let ok=true;
+    for(let y=p[1];y<p[1]+d.h&&ok;y++)for(let x=p[0];x<p[0]+d.w;x++){const i=y*MW+x;if(bOcc[i]||ter[i]!==T.ROCK){ok=false;break;}}
+    if(!ok||G.units.some(u=>u.hp>0&&u.x>=p[0]*16-4&&u.x<(p[0]+d.w)*16+4&&u.y>=p[1]*16-4&&u.y<(p[1]+d.h)*16+4))continue;
+    G.cr[1]-=cost;makeBld(type,1,p[0],p[1],false);return;}}
+// Těžká: chytřejší vojáci – raněné stáhne, palbu soustředí na nejslabšího, kamenomety doprovází
+function aiSmart(A,army){const r=LAYOUT[G.aiSide].rally,ri=r[1]*MW+r[0];
+  for(const u of army){if(DEF[u.type].siege||u.type==='zved')continue;
+    if(u.wave&&u.hp<u.maxhp*.3&&G.units.some(e=>e.team===0&&e.hp>0&&!DEF[e.type].harv&&Math.hypot(e.x-u.x,e.y-u.y)<6*16)){u.wave=false;orderMove(u,ri);u.home=null;continue;}
+    if(u.wave&&u.tgt&&!isB(u.tgt)&&G.t>=(u.ffT||0)){u.ffT=G.t+1.5;let w=null,wh=1e9;
+      for(const e of G.units){if(e.team!==1&&e.hp>0&&!e.dead&&canTarget(1,e)&&Math.hypot(e.x-u.x,e.y-u.y)<5*16&&e.hp<wh){wh=e.hp;w=e;}}
+      if(w&&w!==u.tgt&&w.hp<u.tgt.hp*.7)u.tgt=w;}}
+  for(const c of army){if(!DEF[c.type].siege)continue;const esc=army.filter(u=>u.escort===c&&u.hp>0);
+    if(esc.length<2){const cand=army.filter(u=>!u.escort&&!u.wave&&u.order==='idle'&&!DEF[u.type].siege&&u.type!=='zved'&&!u.ambush);for(const u of cand.slice(0,2-esc.length)){u.escort=c;esc.push(u);}}
+    for(const u of esc){if(u.tgt)continue;const en=G.units.find(e=>e.team===0&&e.hp>0&&canTarget(1,e)&&Math.hypot(e.x-c.x,e.y-c.y)<6*16);
+      if(en)orderAttack(u,en);else if(Math.hypot(u.x-c.x,u.y-c.y)>3*16&&(!u.path||!u.path.length)){const j=freeTileNear((c.x/16|0)+1,(c.y/16|0)+1,ucls(u));if(j>=0)orderMove(u,j);}}}
+  for(const u of army)if(u.escort&&u.escort.hp<=0)u.escort=null;}
 function playerTarget(){
   const ay=LAYOUT[G.aiSide].yard;let best=null,bd=1e9;
   for(const b of G.blds)if(b.team===0&&!b.fort){const d=Math.hypot(b.tx-ay[0],b.ty-ay[1]);if(d<bd){bd=d;best=b;}}
@@ -1832,25 +1868,26 @@ function playerTarget(){
   const u=G.units.find(u=>u.team===0);return u?tidx(u):-1;
 }
 function aiUpdate(dt){
-  const A=G.ai;A.tick+=dt;if(A.tick<.5)return;const step=A.tick;A.tick=0;
+  const A=G.ai,D=DF();A.tick+=dt;if(A.tick<D.tick)return;const step=A.tick;A.tick=0;
   const side=G.aiSide,myB=G.blds.filter(b=>b.team===1),myU=G.units.filter(u=>u.team===1);
-  G.cr[1]=Math.max(G.cr[1],Math.min(G.cr[1]+step*1,treasury(1)));
+  G.cr[1]=Math.max(G.cr[1],Math.min(G.cr[1]+step*D.inc,treasury(1)));
   const ref=myB.find(b=>b.type==='refinery');
   if(ref&&!myU.some(u=>u.type==='povoz')&&!ref.q.length)enqueueUnit(1,'povoz');
   for(const b of myB){if(b.hp<b.maxhp*.5&&G.cr[1]>150)b.repair=true;}
   // kovárna: vylepšení kupuje po jednom, jen když má rezervu
   if(G.phase===2){const smb=myB.find(b=>b.type==='smith'&&!(b.built<1));if(smb&&!smb.q.length&&G.t>=(A.upgT||0)){
     const order=side==='z'?['def1','atk1','spec','atk2','def2']:['atk1','def1','def2','spec','atk2'];
-    for(const id of order){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+250){enqueueUpg(1,id);A.upgT=G.t+75;}break;}}}
+    for(const id of order){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+250+D.res){enqueueUpg(1,id);A.upgT=G.t+(D.smart?50:D.res>0?110:75);}break;}}}
   // základna: vylepšení a opevnění
   if(G.phase===2){const yd=myB.find(b=>b.type==='yard'&&!(b.built<1));
-    if(yd&&!(yd.rq&&yd.rq.length)&&G.t>=(A.yupT||0)){for(const id of ['wag','fort','sight','area','slab4']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300){enqueueUpg(1,id);A.yupT=G.t+80;}break;}}
+    if(yd&&!(yd.rq&&yd.rq.length)&&G.t>=(A.yupT||0)){for(const id of ['wag','fort','sight','area','slab4']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300+D.res){enqueueUpg(1,id);A.yupT=G.t+(D.smart?55:D.res>0?120:80);}break;}}
     if(hasUpg(1,'fort')&&!A.fortDone&&G.cr[1]>=320){A.fortDone=true;aiBuildFort();}}
   if(G.phase===2)aiTowers(A,side,myB);
   aiStash(A,myB);
+  if(D.smart)aiRebuild(A,myB);
   const army=myU.filter(u=>!DEF[u.type].harv&&!DEF[u.type].hero);
   const bar=myB.find(b=>b.type==='barracks'),st=myB.find(b=>b.type==='stable');
-  const cap=(G.phase===1?8:14)+(G.cr[1]>2000?4:0);const queued=(bar?bar.q.length:0)+(st?st.q.length:0);
+  const cap=D.cap[G.phase===1?0:1]+(G.cr[1]>2000?4:0);const queued=(bar?bar.q.length:0)+(st?st.q.length:0);
   const have=t=>army.filter(u=>u.type===t).length+(bar?bar.q.filter(q=>q.type===t).length:0)+(st?st.q.filter(q=>q.type===t).length:0);
   if(army.length+queued<cap){
     if(bar&&!bar.q.length){let t=side==='k'?(G.phase===2&&Math.random()<.4?'musket':'drab'):(G.phase===2&&Math.random()<.45?'pytlak':'valaska');if((t==='musket'||t==='pytlak')&&have(t)>=3)t=side==='k'?'drab':'valaska';enqueueUnit(1,t);}
@@ -1866,12 +1903,13 @@ function aiUpdate(dt){
   if(side==='k'&&G.phase===2){
     const cnt=t=>free.filter(u=>u.type===t).length;
     let squad=null;
-    if(cnt('drab')>=3&&cnt('kyrys')>=1&&cnt('musket')>=1){squad=[];const want={drab:3,kyrys:1,musket:1};for(const u of free)if(want[u.type]>0){want[u.type]--;squad.push(u);}}
+    const [nd,nk,nm]=D.sqK;
+    if(cnt('drab')>=nd&&cnt('kyrys')>=nk&&cnt('musket')>=nm){squad=[];const want={drab:nd,kyrys:nk,musket:nm};for(const u of free)if(want[u.type]>0){want[u.type]--;squad.push(u);}}
     else if(free.length>=8)squad=free.slice(0,5);
-    if(squad&&G.t>=A.nextWave){const tt=playerTarget();if(tt>=0){for(const u of squad){u.wave=true;orderAmove(u,tt);}A.wave++;A.nextWave=G.t+120;}}
+    if(squad&&G.t>=A.nextWave){aiLaunch(A,D,squad);A.nextWave=G.t+D.gap[1]*1.2;}
   }else if(G.t>=A.nextWave){
     const n=Math.min(free.length,2+Math.min(A.wave,G.phase===1?2:4));
-    if(n>=2){const tt=playerTarget();if(tt>=0){for(const u of free.slice(0,n)){u.wave=true;orderAmove(u,tt);}A.wave++;A.nextWave=G.t+(G.phase===1?130:100);}}
+    if(n>=2){aiLaunch(A,D,free.slice(0,n));A.nextWave=G.t+D.gap[G.phase===1?0:1];}
     else A.nextWave=G.t+15;
   }
   if(side==='z'&&G.phase===2){
@@ -1882,6 +1920,7 @@ function aiUpdate(dt){
     for(const u of army)if(u.type==='pytlak'&&u.order==='ambush'&&!u.trapDone){
       const x=Math.floor(u.x/16),y=Math.floor(u.y/16);for(let k=0;k<8;k++){const j=(y+DY[k])*MW+x+DX[k];if(j>=0&&j<MW*MH&&(ter[j]===T.ROAD||ter[j]===T.GRASS)&&!G.traps.some(t=>t.i===j)){G.traps.push({i:j,team:1});u.trapDone=true;break;}}}
   }
+  if(D.smart)aiSmart(A,army);
   // zraněný zvěd se stáhne
   for(const u of army)if(u.type==='zved'&&u.hp<u.maxhp*.4&&u.order==='attack'){const r=LAYOUT[side].rally;orderMove(u,r[1]*MW+r[0]);}
 }
@@ -2206,6 +2245,13 @@ function aiBuildFort(){
   for(const j of best.line){const gt=j===best.c,c=gt?60:20;if(G.cr[1]<c)break;G.cr[1]-=c;makeBld(gt?'gate':'wall',1,j%MW,(j/MW)|0,false);}
 }
 // počítač: když se pokladna plní, postaví skrýš/pokladnici kousek od základny
+// vyslání vlny: Střední/Snadná na nejbližší budovu, Těžká často na slabé místo a velkou vlnu rozdělí do dvou směrů
+function aiLaunch(A,D,squad){squad=squad.filter(u=>!u.escort);if(!squad.length)return;
+  let t1=playerTarget();if(D.smart&&Math.random()<.6)t1=aiWeakTarget();if(t1<0)return;
+  if(D.smart&&squad.length>=6&&Math.random()<.5){const t2=Math.random()<.5?playerTarget():aiWeakTarget(),h=squad.length>>1;
+    squad.forEach((u,i)=>{u.wave=true;orderAmove(u,i<h?t1:t2);});}
+  else for(const u of squad){u.wave=true;orderAmove(u,t1);}
+  A.wave++;}
 function aiStash(A,myB){const cap=treasury(1);if(G.cr[1]<cap*.8||G.cr[1]<150||G.t<(A.stT||0))return;
   if(myB.some(b=>b.type==='stash'&&b.built<1))return;A.stT=G.t+30;const y=yardOf(1);if(!y)return;
   if(myB.filter(b=>b.type==='stash').length>=8)return;
@@ -2390,6 +2436,9 @@ function drawTitle(t){
   txt('VLÁDCI BESKYD',W/2+1,13,22,'#1a0a04','center');txt('VLÁDCI BESKYD',W/2,12,22,'#f0c860','center');
   txt('VZPOURA 1711',W/2+1,35,12,'#1a0a04','center');txt('VZPOURA 1711',W/2,34,12,'#e8b048','center');
   const bx=196,bw=114;
+  {const lw=38;txt('Obtížnost',bx+bw/2+1,118,7,'#0a0604','center');txt('Obtížnost',bx+bw/2,117,7,'#e8d8b0','center');
+    DIFFS.forEach((d,i)=>{const on=DIFF_LV===i,x=bx+i*lw;btn(x,126,lw-2,14,'',()=>{setDiff(i);sfx('click');},{col:on?'#a07818':'#2a2018'});
+      txt(d.n,x+(lw-2)/2,129,7,on?'#fff4c0':'#a89878','center');});}
   btn(bx,146,bw,22,'',()=>beginCampaign('z'),{col:'#7a1a20'});txt('ZA ZBOJNÍKY',bx+bw/2,147,11,'#fff0e0','center');txt('Ondráš z Janovic',bx+bw/2,159,7,'#f0c8b8','center');
   btn(bx,171,bw,22,'',()=>beginCampaign('k'),{col:'#22407a'});txt('ZA KNÍŽE PÁNA',bx+bw/2,172,11,'#f0f4ff','center');txt('Frýdecký regent',bx+bw/2,184,7,'#c8d4f0','center');
   [['levé = výběr · pravé = rozkaz',184],['kolečko = zoom · Esc = menu · M = hudba',192]].forEach(([l,y])=>{txt(l,5,y+1,7,'#0a0604','left');txt(l,4,y,7,'#c8c0d8','left');});
@@ -3063,7 +3112,7 @@ initGfx();genTitle();
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('10px VT323'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
 
 // Testovací háčky
-window.__game={passable,orderMove,makeUnit,orderAttack,applyUpg,treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
+window.__game={setDiff,passable,orderMove,makeUnit,orderAttack,applyUpg,treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
 </script>
 </body>
 </html>
