@@ -110,10 +110,10 @@ function setSfxVol(v){sfxVol=Math.round(clamp(v,0,1)*100)/100;if(SFXG)SFXG.gain.
 const SMPDEF={rifle:['01a','01b','01c'],musket:['02a','02b','02c'],pistol:['03a','03b','03c'],axe:['04a','04b'],thrust:['05'],saber:['06'],whiz:['07a','07b'],
   die_z:[['08a','08b','08c'],['09'],['10a','10b','10c']],die_k:[['11'],['12'],['13']],
   b_cave:['14'],b_bell:['15'],b_fire:['16'],b_mill:['17'],b_smith:['18'],b_coins:['19'],b_horn:['20'],b_drum:['21'],b_stable:['22'],b_tower:['23'],b_anvil:['24'],
-  collapse:['25a','25b','25c'],build:['26a','26b'],horse_sel:['27a','27b'],wagon:['28a','28b'],trap:['29'],ok:['30'],alert:['31'],cannon:[],cball:[]};
-const SMPG={"01a":1.0,"01b":1.0,"01c":1.0,"02a":0.89,"02b":1.0,"02c":0.97,"03a":1.0,"03b":0.94,"03c":0.91,"04a":1.0,"04b":1.0,"05":0.91,"06":0.69,"07a":1.0,"07b":1.0,"08a":0.53,"08b":0.58,"08c":0.53,"09":1.0,"10a":1.0,"10b":1.0,"10c":1.0,"11":0.48,"12":0.75,"13":1.0,"14":1.0,"15":0.56,"16":1.0,"17":0.67,"18":0.58,"19":0.99,"20":0.31,"21":0.58,"22":0.56,"23":0.44,"24":1.0,"25a":1.0,"25b":0.93,"25c":0.8,"26a":1.0,"26b":1.0,"27a":0.75,"27b":0.58,"28a":0.83,"28b":1.0,"29":1.0,"30":1.0,"31":0.42};
-const SMPK={rifle:.9,musket:1,pistol:.8,axe:.8,thrust:.8,saber:.8,whiz:.55,die_z:.75,die_k:.75,collapse:.9,build:.55,horse_sel:.6,wagon:.6,trap:.8,ok:.5,alert:.56};
-const SMPJ={rifle:.05,musket:.05,pistol:.06,axe:.07,thrust:.07,saber:.06,whiz:.08,die_z:.06,die_k:.06,collapse:.04,trap:.05};
+  collapse:['25a','25b','25c'],build:['26a','26b'],horse_sel:['27a','27b'],wagon:['28a','28b'],trap:['29'],ok:['30'],alert:['31'],cannon:['32a','32b','32c'],cball:['33a','33b','33c','33d']};
+const SMPG={"32a":0.72,"32b":0.98,"32c":1.0,"33a":0.64,"33b":0.7,"33c":0.91,"33d":1.0,"01a":1.0,"01b":1.0,"01c":1.0,"02a":0.89,"02b":1.0,"02c":0.97,"03a":1.0,"03b":0.94,"03c":0.91,"04a":1.0,"04b":1.0,"05":0.91,"06":0.69,"07a":1.0,"07b":1.0,"08a":0.53,"08b":0.58,"08c":0.53,"09":1.0,"10a":1.0,"10b":1.0,"10c":1.0,"11":0.48,"12":0.75,"13":1.0,"14":1.0,"15":0.56,"16":1.0,"17":0.67,"18":0.58,"19":0.99,"20":0.31,"21":0.58,"22":0.56,"23":0.44,"24":1.0,"25a":1.0,"25b":0.93,"25c":0.8,"26a":1.0,"26b":1.0,"27a":0.75,"27b":0.58,"28a":0.83,"28b":1.0,"29":1.0,"30":1.0,"31":0.42};
+const SMPK={cannon:.95,cball:.8,rifle:.9,musket:1,pistol:.8,axe:.8,thrust:.8,saber:.8,whiz:.55,die_z:.75,die_k:.75,collapse:.9,build:.55,horse_sel:.6,wagon:.6,trap:.8,ok:.5,alert:.56};
+const SMPJ={cannon:.04,cball:.06,rifle:.05,musket:.05,pistol:.06,axe:.07,thrust:.07,saber:.06,whiz:.08,die_z:.06,die_k:.06,collapse:.04,trap:.05};
 const SMPFB={cannon:'musket',cball:'boom',thrust:'blade',saber:'blade',die_z:'die',die_k:'die',b_stable:'horse',b_tower:'b_horn',build:'hammer',horse_sel:'sel',wagon:'sel'};
 const SBUF={},SLAST={};
 function loadSamples(){const ids=new Set();for(const k in SMPDEF)for(const e of SMPDEF[k])(Array.isArray(e)?e:[e]).forEach(i=>ids.add(i));
