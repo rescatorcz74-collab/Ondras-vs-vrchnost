@@ -110,11 +110,11 @@ function setSfxVol(v){sfxVol=Math.round(clamp(v,0,1)*100)/100;if(SFXG)SFXG.gain.
 const SMPDEF={rifle:['01a','01b','01c'],musket:['02a','02b','02c'],pistol:['03a','03b','03c'],axe:['04a','04b'],thrust:['05'],saber:['06'],whiz:['07a','07b'],
   die_z:[['08a','08b','08c'],['09'],['10a','10b','10c']],die_k:[['11'],['12'],['13']],
   b_cave:['14'],b_bell:['15'],b_fire:['16'],b_mill:['17'],b_smith:['18'],b_coins:['19'],b_horn:['20'],b_drum:['21'],b_stable:['22'],b_tower:['23'],b_anvil:['24'],
-  collapse:['25a','25b','25c'],build:['26a','26b'],horse_sel:['27a','27b'],wagon:['28a','28b'],trap:['29'],ok:['30'],alert:['31']};
+  collapse:['25a','25b','25c'],build:['26a','26b'],horse_sel:['27a','27b'],wagon:['28a','28b'],trap:['29'],ok:['30'],alert:['31'],cannon:[],cball:[]};
 const SMPG={"01a":1.0,"01b":1.0,"01c":1.0,"02a":0.89,"02b":1.0,"02c":0.97,"03a":1.0,"03b":0.94,"03c":0.91,"04a":1.0,"04b":1.0,"05":0.91,"06":0.69,"07a":1.0,"07b":1.0,"08a":0.53,"08b":0.58,"08c":0.53,"09":1.0,"10a":1.0,"10b":1.0,"10c":1.0,"11":0.48,"12":0.75,"13":1.0,"14":1.0,"15":0.56,"16":1.0,"17":0.67,"18":0.58,"19":0.99,"20":0.31,"21":0.58,"22":0.56,"23":0.44,"24":1.0,"25a":1.0,"25b":0.93,"25c":0.8,"26a":1.0,"26b":1.0,"27a":0.75,"27b":0.58,"28a":0.83,"28b":1.0,"29":1.0,"30":1.0,"31":0.42};
 const SMPK={rifle:.9,musket:1,pistol:.8,axe:.8,thrust:.8,saber:.8,whiz:.55,die_z:.75,die_k:.75,collapse:.9,build:.55,horse_sel:.6,wagon:.6,trap:.8,ok:.5,alert:.56};
 const SMPJ={rifle:.05,musket:.05,pistol:.06,axe:.07,thrust:.07,saber:.06,whiz:.08,die_z:.06,die_k:.06,collapse:.04,trap:.05};
-const SMPFB={thrust:'blade',saber:'blade',die_z:'die',die_k:'die',b_stable:'horse',b_tower:'b_horn',build:'hammer',horse_sel:'sel',wagon:'sel'};
+const SMPFB={cannon:'musket',cball:'boom',thrust:'blade',saber:'blade',die_z:'die',die_k:'die',b_stable:'horse',b_tower:'b_horn',build:'hammer',horse_sel:'sel',wagon:'sel'};
 const SBUF={},SLAST={};
 function loadSamples(){const ids=new Set();for(const k in SMPDEF)for(const e of SMPDEF[k])(Array.isArray(e)?e:[e]).forEach(i=>ids.add(i));
   for(const id of ids)fetch('sfx/'+id+'.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>AC.decodeAudioData(b)).then(buf=>{SBUF[id]=buf;}).catch(()=>{});}
@@ -851,8 +851,18 @@ function dir8(dx,dy){const sx=dx-dy,sy=(dx+dy)*.5;if(Math.abs(sx)+Math.abs(sy)<1
 // ---------- Grafika z PixelLabu (jednotky, povozy, budovy) ----------
 const PXM={"units":{"valaska":{"w":68,"h":68,"feet":58,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"pytlak":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"ondras":{"w":68,"h":68,"feet":57,"tall":50,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"drab":{"w":68,"h":68,"feet":57,"tall":47,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"musket":{"w":68,"h":68,"feet":57,"tall":48,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9],"dcut":[27,9]}},"zved":{"w":92,"h":92,"feet":83,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}},"kyrys":{"w":92,"h":92,"feet":84,"tall":74,"cols":{"rot":[0,1],"walk":[1,8],"attack":[9,9],"dshot":[18,9]}}},"bld":{"yard_z":{"org":[88,83],"baseY":156,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_z":{"org":[80,67],"baseY":137,"anc":{"flags":[],"wins":[],"smoke":[[80,42]],"fire":[],"vents":[[66,72],[96,84],[50,92]],"hub":null}},"refinery_z":{"org":[88,78],"baseY":166,"anc":{"flags":[],"wins":[],"smoke":[[126,16]],"fire":[],"vents":[],"hub":null}},"stable_z":{"org":[89,78],"baseY":167,"anc":{"flags":[],"wins":[],"smoke":[[143,4]],"fire":[],"vents":[],"hub":null}},"outpost_z":{"org":[79,146],"baseY":211,"anc":{"flags":[[66,8]],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"yard_k":{"org":[88,117],"baseY":192,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"power_k":{"org":[79,129],"baseY":194,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":[54,66]}},"refinery_k":{"org":[88,100],"baseY":188,"anc":{"flags":[],"wins":[],"smoke":[[86,34]],"fire":[],"vents":[],"hub":null}},"barracks_k":{"org":[80,97],"baseY":168,"anc":{"flags":[],"wins":[],"smoke":[[90,16]],"fire":[],"vents":[],"hub":null}},"stable_k":{"org":[88,73],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"outpost_k":{"org":[78,149],"baseY":218,"anc":{"flags":[],"wins":[],"smoke":[],"fire":[],"vents":[],"hub":null}},"barracks_z":{"org":[82,83],"baseY":152,"anc":{"flags":[],"wins":[[80,101]],"smoke":[],"fire":[],"vents":[],"hub":null}},"smith_z":{"org":[79,93],"baseY":163,"anc":{"flags":[],"wins":[],"smoke":[[107,20]],"fire":[],"vents":[],"hub":null}},"smith_k":{"org":[80,92],"baseY":162,"anc":{"flags":[],"wins":[],"smoke":[[50,6]],"fire":[],"vents":[],"hub":null}}},"wagon":{"povoz_z":{"w":97,"h":97,"feet":84,"frames":8},"povoz_k":{"w":97,"h":97,"feet":88,"frames":8}}};
 const PX={ready:false,img:{}};
-PXM.bld.tower_z={org:[79,146],baseY:211,anc:{flags:[],wins:[],smoke:[[81,82]],fire:[],vents:[],hub:null}};
-PXM.bld.tower_k={org:[78,149],baseY:218,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
+PXM.bld.tower_z={org:[79,146],baseY:214,anc:{flags:[],wins:[],smoke:[[118,48]],fire:[],vents:[],hub:null}};
+PXM.bld.tower_k={org:[79,146],baseY:215,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
+// dělo na otočné lafetě: 8 snímků 68×68 (J, JV, V, SV, S, SZ, Z, JZ), střed lafety [34,44]; plošina věže: střed [79,54], poloosy 34×13
+const CANNON={img:null,ok:false,cell:68,piv:[34,44],plat:[79,54,34,13]};{const im=new Image();im.onload=()=>{CANNON.img=im;CANNON.ok=true;};im.src='px/cannon_k.png';}
+function cannonFront(src){if(src.cFront)return src.cFront;const [px,py,rx,ry]=CANNON.plat,c=mk(src.width,src.height),x=c.getContext('2d');x.drawImage(src,0,0);
+  const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+  for(let y=0;y<c.height;y++)for(let X=0;X<c.width;X++){const q=(X-px)/rx,edge=Math.abs(q)<1?py+ry*Math.sqrt(1-q*q)-1:py;if(y<edge||y>py+40)p[(y*c.width+X)*4+3]=0;}
+  x.putImageData(d,0,0);return src.cFront=c;}
+function cannonDir(b,tx,ty){const [cx,cy]=towerTop(b),dx=(tx-cx)/16,dy=(ty-cy)/16,X=(dx-dy)*ITW,Y=(dx+dy)*ITH;return ((Math.round((Math.PI/2-Math.atan2(Y,X))/(Math.PI/4))%8)+8)%8;}
+function drawCannon(b,bx,by,src,t){if(!CANNON.ok)return;const d=b.aimD==null?1:b.aimD,c=CANNON.cell,[px,py]=CANNON.plat,a=Math.PI/2-d*Math.PI/4;
+  const rk=b.recT!=null?Math.max(0,1-(G.t-b.recT)/.3):0,ox=-Math.cos(a)*4*rk,oy=-Math.sin(a)*2*rk;
+  g.drawImage(CANNON.img,d*c,0,c,c,Math.round(bx+px-CANNON.piv[0]+ox),Math.round(by+py-CANNON.piv[1]+oy),c,c);g.drawImage(cannonFront(src),bx,by);}
 PXM.bld.stash_z={org:[48,72],baseY:104,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
 PXM.bld.stash_k={org:[48,72],baseY:104,anc:{flags:[],wins:[],smoke:[],fire:[],vents:[],hub:null}};
 (function(){const L=[...Object.keys(PXM.units),...Object.keys(PXM.wagon),...Object.keys(PXM.bld).map(k=>'b_'+k)];let n=0,bad=0;
@@ -1818,28 +1828,30 @@ function aiUpdate(dt){
 
 // ---------- Hlavní aktualizace ----------
 // ---------- střelba obranných věží ----------
-function towerTop(b){return [(b.tx+b.w/2)*16,(b.ty+b.h/2)*16,b.side==='z'?70:66];}
+function towerTop(b){return [(b.tx+b.w/2)*16,(b.ty+b.h/2)*16,b.side==='z'?132:136];}
 function updTowers(dt){
   if(G.tev&&G.tev.length){const now=G.tev.filter(e=>e.t<=G.t);G.tev=G.tev.filter(e=>e.t>G.t);for(const e of now)e.fn();}
   for(const b of G.blds){if(!b.tower||b.built<1||b.hp<=0)continue;
     const pw=power(b.team);b.tOff=pw.d>pw.s;if(b.tOff)continue;
     const z=b.side==='z',R=(5+tLvl(b.team,'tr'))*16,cd=(z?1.0:3.2)*(1-.15*tLvl(b.team,'tc')),[cx,cy]=towerTop(b);
     b.tcd=(b.tcd||0)-dt;
+    if(!z){if(b.aimD==null)b.aimD=1;if(b.aimT!=null&&b.aimT!==b.aimD){b.aimS=(b.aimS||0)-dt;if(b.aimS<=0){b.aimS=.09;const df=((b.aimT-b.aimD)+8)%8;b.aimD=(b.aimD+(df<=4?1:7))%8;}}}
     if(b.tcd<=0){let best=null,bd=1e9;
       for(const u of G.units){if(u.team===b.team||u.hp<=0||u.dead)continue;const d=Math.hypot(u.x-cx,u.y-cy);if(d>R+10||(!z&&d<30))continue;if(!canTarget(b.team,u))continue;if(d<bd){bd=d;best=u;}}
-      if(best){b.tcd=cd*(.92+Math.random()*.16);towerShot(b,best,bd);}else b.tcd=.3;}
+      if(best&&!z){b.aimT=cannonDir(b,best.x,best.y);if(b.aimT!==b.aimD){b.tcd=.06;best=null;bd=-1;}}
+      if(best){b.tcd=cd*(.92+Math.random()*.16);towerShot(b,best,bd);}else if(bd!==-1)b.tcd=.3;}
     if(hasUpg(b.team,'thot')){b.hcd=(b.hcd||0)-dt;if(b.hcd<=0){const x0=b.tx*16-12,x1=(b.tx+b.w)*16+12,y0=b.ty*16-12,y1=(b.ty+b.h)*16+12;
       const foot=G.units.filter(u=>u.team!==b.team&&u.hp>0&&!u.dead&&u.x>x0&&u.x<x1&&u.y>y0&&u.y<y1);
       if(foot.length){b.hcd=7;towerPour(b,foot);}else b.hcd=.5;}}}
 }
-function towerShot(b,u,dist){const z=b.side==='z',[cx,cy,h]=towerTop(b),tx=u.x+(Math.random()-.5)*4,ty=u.y+(Math.random()-.5)*4,fl=z?dist/240+.08:dist/150+.25;
+function towerShot(b,u,dist){const z=b.side==='z';let [cx,cy,h]=towerTop(b);if(!z){const dd=Math.hypot(u.x-cx,u.y-cy)||1;cx+=(u.x-cx)/dd*14;cy+=(u.y-cy)/dd*14;b.recT=G.t;}const tx=u.x+(Math.random()-.5)*4,ty=u.y+(Math.random()-.5)*4,fl=z?dist/240+.08:dist/150+.25;
   G.fx.push({k:'tshot',x:cx,y:cy,h,x2:tx,y2:ty,life:fl,t:0,ball:!z});
   if(z){sfxAt('whiz',{x:cx,y:cy,team:b.team},{vol:.7});(G.tev=G.tev||[]).push({t:G.t+fl,fn:()=>{if(u.hp>0&&!u.dead){damage(u,(8+Math.random()*3)*(u.type==='povoz'?.7:1),b);G.fx.push({k:'spark',x:u.x,y:u.y,life:.15,t:0});}}});}
-  else{G.fx.push({k:'tflash',x:cx,y:cy,h,life:.5,t:0});sfxAt('musket',{x:cx,y:cy,team:b.team},{vol:1.2});
+  else{G.fx.push({k:'tflash',x:cx,y:cy,h,life:.5,t:0});sfxAt('cannon',{x:cx,y:cy,team:b.team},{vol:1});
     (G.tev=G.tev||[]).push({t:G.t+fl,fn:()=>{G.fx.push({k:'boom',x:tx,y:ty,life:.45,t:0,small:true});for(let k=0;k<5;k++)G.fx.push({k:'dust',x:tx+(Math.random()-.5)*20,y:ty+(Math.random()-.5)*10,life:.7,t:0});
-      sfxAt('boom',{x:tx,y:ty,team:b.team},{vol:.55});
+      sfxAt('cball',{x:tx,y:ty,team:b.team},{vol:.8});
       for(const o of G.units){if(o.team===b.team||o.hp<=0||o.dead)continue;const d=Math.hypot(o.x-tx,o.y-ty);if(d<20)damage(o,(d<8?30:15)*(o.type==='povoz'?.7:1)*(.9+Math.random()*.2),b);}}});}}
-function towerPour(b,foot){const z=b.side==='z';G.fx.push({k:'pour',x:(b.tx+b.w/2)*16,y:(b.ty+b.h/2)*16,h:z?66:62,life:1.4,t:0,z});
+function towerPour(b,foot){const z=b.side==='z';G.fx.push({k:'pour',x:(b.tx+b.w/2)*16,y:(b.ty+b.h/2)*16,h:z?122:118,life:1.4,t:0,z});
   sfxAt('b_fire',{x:b.cx,y:b.cy,team:b.team},{vol:1});
   (G.tev=G.tev||[]).push({t:G.t+.45,fn:()=>{for(const u of foot){if(u.hp<=0||u.dead)continue;damage(u,30,b);u.slow=Math.max(u.slow||0,3);G.fx.push({k:'smoke',x:u.x,y:u.y,life:.9,t:0});}
     if(b.team===0&&G.t-(G.pourT||-99)>15){G.pourT=G.t;msg(z?'Věž polila nepřítele hořící smolou!':'Věž zasypala nepřítele žhavým pískem!','#90e070');}}});}
@@ -2618,6 +2630,7 @@ function drawBuildingIso(b,bx,by,img,t){
     for(let hh=10;hh<H2;hh+=14){const [a1,b1]=L(0,b.h,hh),[a2,b2]=L(b.w,b.h,hh),[a3,b3]=L(b.w,0,hh);for(const [ax,ay,cx2,cy2] of [[a1,b1,a2,b2],[a2,b2,a3,b3]]){const n=Math.abs(cx2-ax)||1;for(let s=0;s<=n;s++)rc(g,Math.round(ax+(cx2-ax)*s/n),Math.round(ay+(cy2-ay)*s/n),1,2,'#7a5030');}}
     return;}
   g.drawImage(src,bx,by);
+  if(b.tower&&b.side==='k')drawCannon(b,bx,by,src,t);
   const an=img.anc,tc=TEAMC[b.side];
   for(const [fx,fy] of an.flags){for(let k=0;k<13;k++){const w=Math.round(Math.sin(t*6-k*.55)*1.6*(k/12));rc(g,bx+fx+k,by+fy+w,1,8,tc.c);rc(g,bx+fx+k,by+fy+w,1,1,tc.l);rc(g,bx+fx+k,by+fy+w+7,1,1,tc.d);if(k>4&&k<8)rc(g,bx+fx+k,by+fy+w+3,1,2,tc.l);}}
   for(const [wx,wy] of an.wins){const fl=.15+.15*Math.sin(t*7+wx*1.3)+.1*Math.sin(t*13+wy);g.globalAlpha=Math.max(0,fl);rc(g,bx+wx-2,by+wy-3,4,5,'#fff0a0');g.globalAlpha=1;}
@@ -2960,7 +2973,10 @@ function frame(now){
   if(UIBGD){const b=UIBGD,k=R/2;hx.fillStyle='#000';hx.fillRect(0,0,cv.width,cv.height);sharpDraw(hx,b.img,Math.round(b.x*k),Math.round(b.y*k),Math.round(b.w*k),Math.round(b.h*k));UIBGD=null;}
   if(Math.abs(R/2-Math.round(R/2))<.01){hx.imageSmoothingEnabled=false;hx.drawImage(lo,0,0,cv.width,cv.height);}else sharpDraw(hx,lo,0,0,cv.width,cv.height,true);
   if(scene==='game'&&G&&G.panelThumb){const p=G.panelThumb,img=p.b.fort?fortImg(p.b):getBImg(p.b.tower?'tower':p.b.type,p.b.side),[x0,y0,w,h]=img.bbox,sc=Math.min(p.w/w,p.h/h),dw=w*sc,dh=h*sc;
-    hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality='high';hx.drawImage(img.body,x0,y0,w,h,(p.x+(p.w-dw)/2)*R,(p.y+(p.h-dh)/2)*R,dw*R,dh*R);G.panelThumb=null;}
+    hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality='high';hx.drawImage(img.body,x0,y0,w,h,(p.x+(p.w-dw)/2)*R,(p.y+(p.h-dh)/2)*R,dw*R,dh*R);
+    if(p.b.tower&&p.b.side==='k'&&CANNON.ok){const X0=(p.x+(p.w-dw)/2)*R,Y0=(p.y+(p.h-dh)/2)*R,c=CANNON.cell,d=p.b.aimD==null?1:p.b.aimD,k=sc*R,[px,py]=CANNON.plat;
+      hx.drawImage(CANNON.img,d*c,0,c,c,X0+(px-CANNON.piv[0]-x0)*k,Y0+(py-CANNON.piv[1]-y0)*k,c*k,c*k);const fr=cannonFront(img.body);hx.drawImage(fr,x0,y0,w,h,X0,Y0,dw*R,dh*R);}
+    G.panelThumb=null;}
   if(scene==='game'&&G&&G.mmDraw){const m=G.mmDraw;hx.save();hx.beginPath();hx.rect(246*R,4*R,68*R,56*R);hx.clip();hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality='high';hx.drawImage(m.img,m.x*R,m.y*R,m.w*R,m.h*R);hx.restore();G.mmDraw=null;}
   flushTexts();
   requestAnimationFrame(frame);
