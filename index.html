@@ -1673,7 +1673,9 @@ function updSiege(u,dt){
     u.tgt=null;if(u.order==='attack'){u.order='idle';u.home={x:u.x,y:u.y};}return;}
   if(dist>r1){if(u.order!=='attack'){u.tgt=null;return;}
     u.repath=(u.repath||0)-dt;if(!u.path||u.repath<=0){u.repath=1;PT=u.team;PBR=true;u.path=findPath(tidx(u),targetTile(t),ucls(u));}return;}
-  const tx=isB(t)?t.cx:t.x,ty=isB(t)?t.cy:t.y;{const dd=dir8(tx-u.x,ty-u.y);if(dd!=null)u.d8=dd;}
+  // natočení k cíli: po jednom směru každých 0,25 s, střílí až natočený
+  const tx=isB(t)?t.cx:t.x,ty=isB(t)?t.cy:t.y,want=dir8(tx-u.x,ty-u.y);if(u.d8==null)u.d8=1;
+  if(want!=null&&want!==u.d8){u.turnT=(u.turnT||0)-dt;if(u.turnT<=0){u.turnT=.25;const df=((want-u.d8)+8)%8;u.d8=(u.d8+(df<=4?1:7))%8;u.ha=u.d8*Math.PI/4;}return;}
   if(u.dep<1){if(u.dep===0&&u.team===0)sfxAt('wagon',u,{vol:.5});u.dep=Math.min(1,u.dep+dt/2);return;}
   if(u.cool<=0)katFire(u,t,dist);
 }
