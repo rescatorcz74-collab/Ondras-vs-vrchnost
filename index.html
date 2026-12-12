@@ -282,8 +282,9 @@ const TUPG={
   k:[{id:'tw',n:'Dělová věž',d:'Hláska se přestaví na věž s dalekonosným dělem: silná rána od 5 do 20 políček zasáhne i okolí',cost:400,time:30},
      {id:'tr1',n:'Dostřel I',d:'Děla dostřelí o 5 políček dál (25)',cost:150,time:20},{id:'tr2',n:'Dostřel II',d:'Děla dostřelí o dalších 5 políček dál (30)',cost:250,time:25,req:'tr1'},{id:'tr3',n:'Dostřel III',d:'Děla dostřelí ještě o 5 políček dál (35)',cost:400,time:30,req:'tr2'},
      {id:'tc1',n:'Kadence I',d:'Děla nabíjejí o 15 % rychleji',cost:150,time:20},{id:'tc2',n:'Kadence II',d:'Děla nabíjejí o dalších 15 % rychleji',cost:250,time:25,req:'tc1'},{id:'tc3',n:'Kadence III',d:'Děla nabíjejí ještě o 15 % rychleji',cost:400,time:30,req:'tc2'},
-     {id:'thot',n:'Žhavý písek',d:'Věž vysype žhavý písek na nepřátele, kteří stojí u její paty',cost:500,time:35}]};
-const TIDS=new Set(['tw','tr1','tr2','tr3','tc1','tc2','tc3','thot']);
+     {id:'thot',n:'Žhavý písek',d:'Věž vysype žhavý písek na nepřátele, kteří stojí u její paty',cost:500,time:35},
+     {id:'tbal',n:'Balistika',d:'Dělostřelci spočítají dráhu koule a míří tam, kam nepřítel dojde – dělo zasáhne i jednotky v pohybu',cost:450,time:35}]};
+const TIDS=new Set(['tw','tr1','tr2','tr3','tc1','tc2','tc3','thot','tbal']);
 function tLvl(team,p){return (hasUpg(team,p+'1')?1:0)+(hasUpg(team,p+'2')?1:0)+(hasUpg(team,p+'3')?1:0);}
 // pokladna: tavírna/mincovna pojme 5000 tolarů, skrýš/pokladnice 2500, základna nic
 const CAP_REF=5000,CAP_STASH=2500;
@@ -307,7 +308,7 @@ function hpMul(team,type){const z=G.sides[team]==='z';let m=1;
 function hasBayonet(u){return u.side==='k'&&u.type==='musket'&&hasUpg(u.team,'spec');}
 function upgState(team,id){const side=G.sides[team];if(hasUpg(team,id))return 'done';
   for(const b of G.blds)if(b.team===team&&b.type===upgHost(id)&&upgQ(b).some(q=>q.kind==='r'&&q.type===id))return 'queued';
-  const d=upgDef(side,id);if(d.req&&upgState(team,d.req)==='none')return 'locked';return 'none';}
+  const d=upgDef(side,id);if(d.req){const r=upgState(team,d.req);if(r!=='done'&&r!=='queued')return 'locked';}return 'none';}
 function enqueueUpg(team,id){const host=upgHost(id),b=G.blds.find(b=>b.team===team&&b.type===host&&!(b.built<1)&&(host!=='outpost'||b.tower));if(!b)return false;
   if(upgState(team,id)!=='none')return false;const d=upgDef(G.sides[team],id),Q=upgQ(b);if(Q.length>=(host==='smith'?5:3)||G.cr[team]<d.cost)return false;
   G.cr[team]-=d.cost;Q.push({type:id,kind:'r',p:0});return true;}
@@ -1832,7 +1833,7 @@ function aiUpdate(dt){
 // ---------- střelba obranných věží ----------
 // dostřel věží v políčkách: šípy 5–8, dělo 20–35 (a nejméně 5 políček – blíž nedostřelí)
 function towerRange(team,side){const l=tLvl(team,'tr');return side==='z'?5+l:20+5*l;}
-const CANNON_MIN=5;
+const CANNON_MIN=5,CANNON_CD=4.2;
 // počítač nemá mlhu války – dělo smí pálit jen na to, co vidí některá jeho jednotka nebo budova
 function aiSees(team,e){for(const o of G.units)if(o.team===team&&o.hp>0&&Math.hypot(o.x-e.x,o.y-e.y)<=(DEF[o.type].sight+.5)*16)return true;
   for(const b of G.blds)if(b.team===team&&b.hp>0&&Math.hypot(b.cx-e.x,b.cy-e.y)<=(BDEF[b.tower?'tower':b.type].sight+b.w/2)*16)return true;return false;}
@@ -1841,7 +1842,7 @@ function updTowers(dt){
   if(G.tev&&G.tev.length){const now=G.tev.filter(e=>e.t<=G.t);G.tev=G.tev.filter(e=>e.t>G.t);for(const e of now)e.fn();}
   for(const b of G.blds){if(!b.tower||b.built<1||b.hp<=0)continue;
     const pw=power(b.team);b.tOff=pw.d>pw.s;if(b.tOff)continue;
-    const z=b.side==='z',R=towerRange(b.team,b.side)*16,cd=(z?1.0:3.2)*(1-.15*tLvl(b.team,'tc')),[cx,cy]=towerTop(b);
+    const z=b.side==='z',R=towerRange(b.team,b.side)*16,cd=(z?1.0:CANNON_CD)*(1-.15*tLvl(b.team,'tc')),[cx,cy]=towerTop(b);
     b.tcd=(b.tcd||0)-dt;
     if(!z){if(b.aimD==null)b.aimD=1;if(b.aimT!=null&&b.aimT!==b.aimD){b.aimS=(b.aimS||0)-dt;if(b.aimS<=0){b.aimS=.09;const df=((b.aimT-b.aimD)+8)%8;b.aimD=(b.aimD+(df<=4?1:7))%8;}}}
     if(b.tcd<=0){let best=null,bd=1e9;
@@ -1852,7 +1853,10 @@ function updTowers(dt){
       const foot=G.units.filter(u=>u.team!==b.team&&u.hp>0&&!u.dead&&u.x>x0&&u.x<x1&&u.y>y0&&u.y<y1);
       if(foot.length){b.hcd=7;towerPour(b,foot);}else b.hcd=.5;}}}
 }
-function towerShot(b,u,dist){const z=b.side==='z';let [cx,cy,h]=towerTop(b);if(!z){const dd=Math.hypot(u.x-cx,u.y-cy)||1;cx+=(u.x-cx)/dd*14;cy+=(u.y-cy)/dd*14;b.recT=G.t;}const tx=u.x+(Math.random()-.5)*4,ty=u.y+(Math.random()-.5)*4,fl=z?dist/240+.08:.25+.95*Math.min(1,dist/(35*16));
+function towerShot(b,u,dist){const z=b.side==='z';let [cx,cy,h]=towerTop(b);if(!z){const dd=Math.hypot(u.x-cx,u.y-cy)||1;cx+=(u.x-cx)/dd*14;cy+=(u.y-cy)/dd*14;b.recT=G.t;}let ax=u.x,ay=u.y;const flt=d=>.25+.95*Math.min(1,d/(35*16));
+  // Balistika: dělostřelci předsadí cíl o dráhu, kterou nepřítel urazí, než koule dopadne (s malou chybou odhadu)
+  if(!z&&hasUpg(b.team,'tbal')&&u.vx!=null){let t=flt(dist);for(let it=0;it<2;it++){const k=.85+Math.random()*.2;let lx=(u.vx||0)*t*k,ly=(u.vy||0)*t*k;const L=Math.hypot(lx,ly);if(L>64){lx*=64/L;ly*=64/L;}ax=u.x+lx;ay=u.y+ly;t=flt(Math.hypot(ax-cx,ay-cy));}}
+  const tx=ax+(Math.random()-.5)*4,ty=ay+(Math.random()-.5)*4,fl=z?dist/240+.08:flt(Math.hypot(tx-cx,ty-cy));
   G.fx.push({k:'tshot',x:cx,y:cy,h,x2:tx,y2:ty,life:fl,t:0,ball:!z,arc:z?8:26+dist*.32});
   if(z){sfxAt('whiz',{x:cx,y:cy,team:b.team},{vol:.7});(G.tev=G.tev||[]).push({t:G.t+fl,fn:()=>{if(u.hp>0&&!u.dead){damage(u,(8+Math.random()*3)*(u.type==='povoz'?.7:1),b);G.fx.push({k:'spark',x:u.x,y:u.y,life:.15,t:0});}}});}
   else{G.fx.push({k:'tflash',x:cx,y:cy,h,life:.5,t:0});sfxAt('cannon',{x:cx,y:cy,team:b.team},{vol:1});
@@ -1865,6 +1869,7 @@ function towerPour(b,foot){const z=b.side==='z';G.fx.push({k:'pour',x:(b.tx+b.w/
     if(b.team===0&&G.t-(G.pourT||-99)>15){G.pourT=G.t;msg(z?'Věž polila nepřítele hořící smolou!':'Věž zasypala nepřítele žhavým pískem!','#90e070');}}});}
 function update(dt){
   G.pf=[powerFactor(0),powerFactor(1)];
+  if(dt>0)for(const u of G.units){if(u.ox!=null){const k=Math.min(1,dt*6);u.vx=(u.vx||0)*(1-k)+(u.x-u.ox)/dt*k;u.vy=(u.vy||0)*(1-k)+(u.y-u.oy)/dt*k;}u.ox=u.x;u.oy=u.y;}
   updTowers(dt); // při nedostatku energie se všechno zpomalí
   // studánka léčí zbojníky (hráče i počítač), pomalu: plné zdraví zhruba za 80 s
   for(const u of G.units){if(u.side!=='z'||DEF[u.type].cls==='wagon'||u.hp>=u.maxhp||!inSpring(u))continue;u.hp=Math.min(u.maxhp,u.hp+u.maxhp*.0125*dt);u.healT=G.t;
@@ -2162,7 +2167,7 @@ function aiTowers(A,side,myB){
         if(ok){G.cr[1]-=250;addB('outpost',1,[tx,ty]);for(let j=ty-1;j<=ty+2;j++)for(let i=tx-1;i<=tx+2;i++)dirtyTile(j*MW+i);return;}}}
     return;}
   for(const o of ops)if(!o.tower&&!(o.built<1)&&!(o.rq&&o.rq.length)&&G.cr[1]>=700&&G.t>=A.towT){if(enqueueTower(o))A.towT=G.t+60;break;}
-  if(ops.some(o=>o.tower)&&G.t>=(A.tupT||0)){for(const id of ['tc1','tr1','thot','tc2','tr2','tc3','tr3']){if(upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300&&enqueueUpg(1,id))A.tupT=G.t+60;break;}}
+  if(ops.some(o=>o.tower)&&G.t>=(A.tupT||0)){for(const id of ['tc1','tr1','thot','tbal','tc2','tr2','tc3','tr3']){if(!upgDef(side,id)||upgState(1,id)!=='none')continue;const c=upgDef(side,id).cost;if(G.cr[1]>=c+300&&enqueueUpg(1,id))A.tupT=G.t+60;break;}}
 }
 // sousední dílky téhož týmu: bit 1 = +x, 2 = −x, 4 = +y, 8 = −y
 function fortMask(b){const x=b.tx,y=b.ty,nb=(xx,yy)=>{if(xx<0||yy<0||xx>=MW||yy>=MH)return false;const o=bOcc[yy*MW+xx];return !!(o&&o.fort&&o.team===b.team);};
@@ -2856,7 +2861,7 @@ function drawTowerPanel(b,X,t){
     else txt(fit(z?'Střílí šípy':'Střílí z děla',6,46),X+30,149,6,'#a8a090');
     return;}
   txt('Vylepšení věží',X+40,121,7,'#e0c070','center');
-  const lr=tLvl(0,'tr'),lc=tLvl(0,'tc'),cd=(z?1.0:3.2)*(1-.15*lc);
+  const lr=tLvl(0,'tr'),lc=tLvl(0,'tc'),cd=(z?1.0:CANNON_CD)*(1-.15*lc);
   [{p:'tr',k:1,n:'Dostřel',lv:lr,info:z?`Dosah věží: ${5+lr} políček.`:`Dosah děl: ${CANNON_MIN}–${20+5*lr} políček.`},{p:'tc',k:2,n:'Kadence',lv:lc,info:z?`Šíp každých ${cd.toFixed(2).replace('.',',')} s.`:`Výstřel z děla každých ${cd.toFixed(1).replace('.',',')} s.`}].forEach((c,ci)=>{
     const cx=X+3+ci*25,cy=131;icon(c.k,cx,cy,false);frame(cx,cy,24,24,c.lv===3?'#90e070':'#4a4238');
     UI.btns.push({x:cx,y:cy,w:24,h:24,fn:()=>{},tipL:[[`${c.n} – úroveň ${c.lv} ze 3`,'#f0d070'],[c.info,'#f0e4c8'],['Další úrovně kupujte tlačítky I, II, III pod ikonou. Platí pro všechny vaše věže.','#a8a090']]});
@@ -2871,7 +2876,7 @@ function drawTowerPanel(b,X,t){
       else if(st==='locked')L.push([`Nejdřív: ${upgDef(G.side,u.req).n}`,'#d09070']);
       else{L.push([`Cena ${u.cost} tolarů · ${u.time} s`,G.cr[0]>=u.cost?'#c8c0a0':'#f08060']);L.push([Q.length>=3?'Fronta je plná.':G.cr[0]<u.cost?'Nedostatek tolarů.':'Kliknutím zadáte.','#a8a090']);}
       UI.btns.push({x:bx,y:by,w:24,h:8,tipL:L,fn:()=>{if(st!=='none')return;if(enqueueUpg(0,id))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek tolarů.':'Fronta je plná.','#ff7060');}}});});});
-  {const u=TL[7],st=upgState(0,'thot'),q=Q.findIndex(e=>e.type==='thot'),cx=X+53,cy=131,can=st==='none'&&G.cr[0]>=u.cost&&Q.length<3;icon(3,cx,cy,false);
+  const one=(id,ik,cx,cy)=>{const u=upgDef(G.side,id),st=upgState(0,id),q=Q.findIndex(e=>e.type===id),can=st==='none'&&G.cr[0]>=u.cost&&Q.length<3;icon(ik,cx,cy,false);
     if(st==='queued'){g.globalAlpha=q===0?.2:.5;rc(g,cx,cy,24,24,'#000');g.globalAlpha=1;if(q===0){const h=Math.round(24*Q[0].p);g.globalAlpha=.3;rc(g,cx,cy+24-h,24,h,'#f0d070');g.globalAlpha=1;}}
     else if(st==='none'&&!can){g.globalAlpha=.45;rc(g,cx,cy,24,24,'#000');g.globalAlpha=1;}
     frame(cx,cy,24,24,st==='done'?'#90e070':st==='queued'?'#e0d080':hovAt(cx,cy)?'#fff4d0':can?gold:'#4a4238');
@@ -2879,9 +2884,10 @@ function drawTowerPanel(b,X,t){
     const L=[[u.n,'#f0d070'],[u.d,'#f0e4c8']];
     if(st==='done')L.push(['Hotovo.','#90e070']);else if(st==='queued')L.push([q===0?`Pracuje se – ${Math.floor(Q[0].p*100)} %`:'Čeká ve frontě.','#e0d080']);
     else{L.push([`Cena ${u.cost} tolarů · ${u.time} s`,G.cr[0]>=u.cost?'#c8c0a0':'#f08060']);L.push([Q.length>=3?'Fronta je plná.':G.cr[0]<u.cost?'Nedostatek tolarů.':'Kliknutím zadáte.','#a8a090']);}
-    UI.btns.push({x:cx,y:cy,w:24,h:24,tipL:L,fn:()=>{if(st!=='none')return;if(enqueueUpg(0,'thot'))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek tolarů.':'Fronta je plná.','#ff7060');}}});
-    txt(z?`Dosah ${5+lr}`:`Dosah ${20+5*lr}`,X+54,158,6,'#c8c0a0');txt(`${cd.toFixed(1).replace('.',',')} s`,X+54,166,6,'#c8c0a0');
-    if(b.tOff&&(G.t*2|0)%2===0)txt('Bez energie',X+53,174,6,'#ff5040');}
+    UI.btns.push({x:cx,y:cy,w:24,h:24,tipL:L,fn:()=>{if(st!=='none')return;if(enqueueUpg(0,id))sfx('ok');else{sfx('err');msg(G.cr[0]<u.cost?'Nedostatek tolarů.':'Fronta je plná.','#ff7060');}}});};
+  one('thot',3,X+53,131);
+  if(z){txt(`Dosah ${5+lr}`,X+54,158,6,'#c8c0a0');txt(`${cd.toFixed(1).replace('.',',')} s`,X+54,166,6,'#c8c0a0');if(b.tOff&&(G.t*2|0)%2===0)txt('Bez energie',X+53,174,6,'#ff5040');}
+  else{one('tbal',4,X+53,157);if(b.tOff&&(G.t*2|0)%2===0)txt('Bez energie',X+40,113,6,'#ff5040','center');}
   if(Q.length){const it=Q[0],ud=upgDef(G.side,it.type);txt(fit(ud.n,7,Q.length>1?62:74),X+3,185,7,'#e0d080');rc(g,X+3,194,74,2,'#101010');rc(g,X+3,194,Math.round(74*it.p),2,'#90e070');if(Q.length>1)txt(`+${Q.length-1}`,X+77,185,7,'#a8a090','right');}
 }
 // bublina s popisem (víc řádků) vedle kurzoru
@@ -2994,7 +3000,7 @@ initGfx();genTitle();
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('10px VT323'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
 
 // Testovací háčky
-window.__game={treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
+window.__game={orderMove,applyUpg,treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
 </script>
 </body>
 </html>
