@@ -89,6 +89,14 @@ function loadPref(k,d){try{const v=localStorage.getItem('zbv_'+k);return v===nul
 function savePref(k,v){try{localStorage.setItem('zbv_'+k,String(v));}catch(e){}}
 const music={el:null,list:[],i:0,on:true,vol:loadPref('mvol',.3)};
 function setMusicVol(v){music.vol=Math.round(clamp(v,0,1)*100)/100;if(music.el)music.el.volume=music.vol;savePref('mvol',music.vol);}
+// ---------- Namluvené briefingy (ElevenLabs) ----------
+// soubory voice/<strana>_<část><číslo>.mp3; hraje se jen to, co je v seznamu (aby nevznikaly chyby 404)
+const VOICE_HAVE=new Set([]);
+const voice={el:null,vol:loadPref('vvol',1)};
+function stopVoice(){if(voice.el){try{voice.el.pause();}catch(e){}voice.el=null;}if(music.el)music.el.volume=music.vol;}
+function sayChain(keys){keys=keys.filter(k=>VOICE_HAVE.has(k));if(!keys.length){stopVoice();return;}sayLine(keys[0]);const a=voice.el;if(a&&keys.length>1)a.addEventListener('ended',()=>{if(voice.el===null&&brief)sayChain(keys.slice(1));});}
+function sayLine(key){stopVoice();if(!VOICE_HAVE.has(key)||voice.vol<=0)return;const a=new Audio('voice/'+key+'.mp3');a.volume=voice.vol;voice.el=a;
+  if(music.el)music.el.volume=music.vol*.35;a.addEventListener('ended',()=>{if(voice.el===a){voice.el=null;if(music.el)music.el.volume=music.vol;}});a.play().catch(()=>{});}
 function playMusic(keys){
   if(!music.el){
     music.el=new Audio();music.el.volume=music.vol;music.el.preload='auto';
@@ -2064,7 +2072,7 @@ function checkEnd(){
   if(G.side==='z'&&!G.units.some(u=>u.team===0&&u.type==='ondras')&&!yardOf(0))return endGame(false,'Ondráš padl a sluj je ztracena.');
   if(!ab&&(G.side==='z'||!G.units.some(u=>u.team===1&&u.type==='ondras')))return endGame(true,G.side==='k'?'Ležení srovnáno se zemí, Ondráš v okovech.':'Panské budovy jsou zničeny.');
 }
-function endGame(win,reason){G.over=true;endInfo={win,reason};scene='end';playMusic([CAMP[G.side].brief]);}
+function endGame(win,reason){G.over=true;endInfo={win,reason};scene='end';playMusic([CAMP[G.side].brief]);sayLine(`${G.side}_${win?'win':'lose'}`);}
 
 // ---------- Zprávy ----------
 function msg(text,col='#e8dcc0'){G.msg={text,col,t:G.t};}
@@ -2074,14 +2082,14 @@ function msg(text,col='#e8dcc0'){G.msg={text,col,t:G.t};}
 // =====================================================================
 function startBrief(kind){
   const C=CAMP[G.side],part=C[kind];
-  brief={kind,title:part.title,screens:part.screens,i:0,chars:0,t0:performance.now()/1000};
-  scene='brief';playMusic([C.brief]);
+  // rolující titulky: všechny odstavce briefingu jedou plynule nahoru v poli pod portréty
+  brief={kind,title:part.title,screens:part.screens,lines:null,off:0,total:1e9,fast:false,done:false,t0:performance.now()/1000};
+  scene='brief';playMusic([C.brief]);sayChain(part.screens.map((_,k)=>`${G.side}_${kind}${k+1}`));
 }
 function advanceBrief(){
-  const s=brief.screens[brief.i];
-  if(brief.chars<s.length){brief.chars=s.length;return;}
-  brief.i++;brief.chars=0;sfx('click');
-  if(brief.i>=brief.screens.length){
+  if(!brief.done){sfx('click');if(!brief.fast)brief.fast=true;else{brief.off=brief.total;brief.done=true;}return;}
+  sfx('click');
+  {stopVoice();
     const C=CAMP[G.side];scene='game';playMusic(C.loop);
     if(brief.kind==='intro'){msg(C.goal,'#f0d070');G.goalT=G.t;}
     else{G.phase=2;G.formation=[G.side==='k',G.aiSide==='k'];{const sp=LAYOUT[G.aiSide].smith;if(!G.blds.some(b=>b.team===1&&b.type==='smith')&&!bOcc[sp[1]*MW+sp[0]])addB('smith',1,sp);G.ai.upgT=G.t+90;G.ai.yupT=G.t+150;}msg(C.unlock,'#90e070');G.goalT=G.t;}
@@ -2463,7 +2471,7 @@ function beginCampaign(side){initAudio();sfx('click');newGame(side);UI.menu=fals
 // ---------- Briefing ----------
 let lastBriefT=0;
 function drawBrief(t){
-  const C=CAMP[G.side],z=G.side==='z',s=brief.screens[brief.i],typing=brief.chars<s.length;
+  const C=CAMP[G.side],z=G.side==='z',typing=!brief.done;
   const dt=Math.min(.05,Math.max(0,t-(lastBriefT||t)));lastBriefT=t;
   const L=24,Rx=640-24-192,Y=74;
   g.save();g.setTransform(1,0,0,1,0,0);
@@ -2476,6 +2484,7 @@ function drawBrief(t){
   frameHi(Rx,Y,z);g.drawImage(PORT(z?'ondras':'wanted'),Rx+8,Y+8);if(z)portraitAnim('ondras',Rx+8,Y+8,{blink:((t+1.3)%4.1)<.13,t});}
   plaqueHi(L+96,Y+194,164,z);plaqueHi(Rx+96,Y+194,164,z);
   drawSmoke(dt);ribbonHi(z);textPanelHi(z);
+  if(!brief.bg){const d=g.getImageData(300,372,1,1).data;brief.bg=[d[0],d[1],d[2]];}
   g.restore();
   txt(C.campaign,160,5,8,z?'#f0c890':'#f8e8a0','center');
   txt(fit(C.mission,11,212),160,15,11,'#fff4dc','center');
@@ -2484,11 +2493,14 @@ function drawBrief(t){
   if(!z)txt('Ondřej Fuciman',Rx/2+48,Y/2+82,8,'#3a2414','center',false);
   txt(C.speaker,(L+96)/2,(Y+194)/2+1,9,z?'#f8ecd0':'#3a2410','center',z);
   txt(z?'Ondráš':'Odměna 100 zl.',(Rx+96)/2,(Y+194)/2+1,9,z?'#f8ecd0':'#3a2410','center',z);
-  const ink=z?'#f4ead8':'#2a1a0c',lines=wrap(s,9,286);let left=Math.floor(brief.chars);
-  lines.slice(0,4).forEach((ln,k)=>{const part=ln.slice(0,Math.max(0,left));left-=ln.length+1;if(part)txt(part,16,151+k*9,9,ink,'left',z);});
-  txt(`${brief.i+1}/${brief.screens.length}`,16,188,7,z?'#a89070':'#6a5030','left',false);
-  const last=brief.i===brief.screens.length-1;
-  btn(238,184,68,11,typing?'Přeskočit':(last?'Do boje!':'Dál'),()=>advanceBrief(),{size:8,col:z?'#6a4428':'#2c4fa8'});
+  const ink=z?[244,234,216]:[42,26,12],bg=brief.bg||(z?[30,22,16]:[214,196,160]);
+  if(!brief.lines){brief.lines=[];brief.screens.forEach((p,k)=>{if(k)brief.lines.push('');brief.lines.push(...wrap(p,9,286));});brief.total=13+(brief.lines.length-1)*9;}
+  // okno 151–178 (4 řádky), nad a pod ním se řádky rozplývají do barvy pole
+  const top=150,bot=174,base=187-brief.off;
+  brief.lines.forEach((ln,k)=>{const y=Math.round(base+k*9);if(!ln)return;const d=y<top?top-y:y>bot?y-bot:0,f=1-d/(y>bot?5:8);if(f<=.06)return;
+    const c=ink.map((v,j)=>Math.round(bg[j]+(v-bg[j])*f)),col=`rgb(${c[0]},${c[1]},${c[2]})`;txt(ln,16,y,9,col,'left',z&&f>.7);});
+  const last=true;
+  btn(238,186,68,10,brief.done?'Do boje!':brief.fast?'Přeskočit':'Rychleji',()=>advanceBrief(),{size:8,col:z?'#6a4428':'#2c4fa8'});
 }
 function briefFx(z,t){
   if(z){const fx=370,fy=268,f=.5+.5*Math.sin(t*9.3)*Math.sin(t*4.7+2);
@@ -2499,7 +2511,7 @@ function briefFx(z,t){
     const rg=g.createRadialGradient(cx,cy,1,cx,cy,30+tw*4);rg.addColorStop(0,`rgba(255,200,110,${(.16+.1*tw).toFixed(3)})`);rg.addColorStop(1,'rgba(255,160,60,0)');
     g.globalCompositeOperation='lighter';g.fillStyle=rg;g.fillRect(cx-36,cy-36,72,72);g.globalCompositeOperation='source-over';}
 }
-function updBrief(dt){if(TERRQ&&G)terrainStep(6);if(!brief)return;const s=brief.screens[brief.i];if(brief.chars<s.length){brief.chars=Math.min(s.length,brief.chars+dt*42);if(Math.random()<.5)sfx('type');}}
+function updBrief(dt){if(TERRQ&&G)terrainStep(6);if(!brief||brief.done)return;brief.off+=dt*(brief.fast?30:5);if(brief.off>=brief.total){brief.off=brief.total;brief.done=true;}}
 
 // ---------- Konec mise ----------
 function drawEnd(t){
