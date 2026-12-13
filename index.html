@@ -338,25 +338,21 @@ function bname(type,side){return BDEF[type].n[side];}
 const CAMP={
   z:{campaign:'KAMPAŇ ZA ZBOJNÍKY',mission:'Mise 1: Jiskra pod Lysou horou',speaker:'Starý bača',right:'Ondráš',
     intro:{title:'Úvodní briefing',screens:[
-      'Vítej v horách, Ondráši. Frýdecký regent zase zvedl robotu a jeho biřici berou lidem i poslední krajíc. Dole v průsmyku ale vyvěrá surové stříbro – kdo ho ovládne, zaplatí zbraně pro celé Beskydy.',
-      'Panská hlídka už na skále staví srub. Rozbij skalní sluj, polož dřevěné povaly a pošli povozy pro stříbro. Až sešikuješ ogary, vyžeň ty panské psy z hor!']},
+      'Vítej v horách, Ondráši. Vracíš se právě včas. Mám pohromadě pár dobrých chlapů, kterým záleží na dobrém žití tady v Beskydech. Ale potřebují někoho, kdo je povede proti vrchnosti. Frýdecký regent zase zvedl robotu a jeho biřici berou lidem i poslední krajíc. Dole v průsmyku ale vyvěrá surové stříbro – kdo ho ovládne, zaplatí zbraně pro celé Beskydy. Máme zprávy, že panská hlídka už na skále staví srub. Rozbij skalní sluj, polož dřevěné povaly a pošli povozy pro stříbro. Až sešikuješ ogary, vyžeň ty panské psy z hor! Ukaž jim, že to nejsou oni, kdo v našich Beskydech bude vládnout!']},
     adv:{title:'Záloha v hlubokém hvozdu',screens:[
-      'Regent poslal do údolí těžké kyrysníky a železem pobité vozy. Na otevřené planině proti nim neobstojíme, Ondráši – rozdupou nás na prach.',
-      'Využij hustý hvozd. Schovej ogary do stínu smrků, naklaď na cesty vlčí jámy a přepadávej jejich těžební povozy. Bez stříbra jim žoldnéři brzy utečou.']},
-    win:'Dobrá práce, hejtmane! Celé údolí je naše a píseň o tobě už se nese přes hřebeny.',
+      'Ondráši, regent poslal do údolí těžké kyrysníky a železem pobité vozy. Na otevřené planině proti nim neobstojíme,  – rozdupou nás na prach. Využij hustý hvozd. Schovej ogary do stínu smrků, naklaď na cesty vlčí jámy a přepadávej jejich těžební povozy. Bez stříbra jim žoldnéři brzy utečou.']},
+    win:'Dobrá práce, Ondráši! Celé údolí je naše a píseň o tobě už se nese přes hřebeny.',
     lose:'Panská přesila nás rozprášila. Musíme ustoupit hlouběji do skal, než nás obklíčí.',
     brief:'nocturnal',loop:['eastern','border','phrygian'],
     goal:'Cíl: postav tavírnu a kolibu, vycvič ogary a znič všechny panské budovy. Ondráš nesmí padnout.',
     unlock:'Odemčeno: Konírna, Hláska, Pytláci, Zbojnický zvěd a vlčí jámy.'},
   k:{campaign:'KAMPAŇ ZA VRCHNOST',mission:'Mise 1: Nepokoje v pohraničí',speaker:'Hradní regent',right:'Hledá se',
     intro:{title:'Úvodní briefing',screens:[
-      'Pohleďte na tu nehoráznost v horách. Nějaký pobuda jménem Ondráš bouří poddané a přepadá královské výběrčí daní. Kníže pán žádá okamžitý pořádek – a stříbro z beskydských žil.',
-      'Zřiďte na skalnatém ostrohu polní tvrz, zpevněte podloží kamennou dlažbou a zahajte těžbu. Vycvičte biřice a srovnejte tu zbojnickou sluj se zemí. Bez milosti.']},
+      'Pohleďte na tu nehoráznost v horách! Nějaký pobuda jménem Ondráš bouří poddané a přepadá královské výběrčí daní. Kníže pán žádá okamžitý pořádek – a stříbro z beskydských žil. Zřiďte na skalnatém ostrohu polní tvrz, zpevněte podloží kamennou dlažbou a zahajte těžbu. Vycvičte biřice a srovnejte tu zbojnickou sluj se zemí. Bez milosti. Žádná loupeživá chátra nebude beztrestně pobíhat v lesích jeho milosti!']},
     adv:{title:'Trestná výprava',screens:[
-      'Ti lesní psi se skrývají v houštinách jako zvěř a pálí naše povozy. Jejich záškodníci se dokonce odvážili proniknout až k našim mincovnám.',
-      'Žádné další slitování. Nasaďte těžkou jízdu a válečné vozy. Vypalte jejich milíře, rozdrťte jejich sruby a přiveďte mi Ondráše v okovech!']},
-    win:'Výborně. Povstání je potlačeno a stříbro opět plyne do knížecí pokladnice.',
-    lose:'Zbojníci prolomili naši obranu! Okamžitě se stáhněte do pevnosti, nebo přijdeme o celý kraj.',
+      'Ti lesní psi se skrývají v houštinách jako zvěř a pálí naše povozy. Jejich záškodníci se dokonce odvážili proniknout až k našim mincovnám. Žádné další slitování. Nasaďte těžkou jízdu a válečné vozy. Vypalte jejich milíře, rozdrťte jejich sruby a přiveďte mi Ondráše v okovech!']},
+    win:'Bravo, bravissimo! Povstání je potlačeno a stříbro opět plyne do knížecí pokladnice. Jeho milost kníže teď ztrestá toho ničemu! Zdá se, že budete jeho milosti dobře sloužit.',
+    lose:'Bože, zbojníci prolomili naši obranu! Okamžitě se stáhněte do pevnosti, nebo přijdeme o celý kraj. Jeho milost povolá posily!',
     brief:'strategic',loop:['ironkeep','campaign','ironmarch'],
     goal:'Cíl: zřiď mincovnu a kasárna, vycvič dráby, srovnej zbojnické ležení se zemí a zajmi Ondráše.',
     unlock:'Odemčeno: Stáj, Hláska, Mušketýři, Kyrysníci a sevřená formace drábů.'}
@@ -2511,7 +2507,7 @@ function briefFx(z,t){
     const rg=g.createRadialGradient(cx,cy,1,cx,cy,30+tw*4);rg.addColorStop(0,`rgba(255,200,110,${(.16+.1*tw).toFixed(3)})`);rg.addColorStop(1,'rgba(255,160,60,0)');
     g.globalCompositeOperation='lighter';g.fillStyle=rg;g.fillRect(cx-36,cy-36,72,72);g.globalCompositeOperation='source-over';}
 }
-function updBrief(dt){if(TERRQ&&G)terrainStep(6);if(!brief||brief.done)return;brief.off+=dt*(brief.fast?30:5);if(brief.off>=brief.total){brief.off=brief.total;brief.done=true;}}
+function updBrief(dt){if(TERRQ&&G)terrainStep(6);if(!brief||brief.done)return;let sp=5;const a=voice.el;if(a&&isFinite(a.duration)&&a.duration>0&&brief.total<1e8)sp=clamp((brief.total-brief.off)/Math.max(.5,a.duration-a.currentTime+.8),2,12);brief.off+=dt*(brief.fast?30:sp);if(brief.off>=brief.total){brief.off=brief.total;brief.done=true;}}
 
 // ---------- Konec mise ----------
 function drawEnd(t){
@@ -2530,7 +2526,7 @@ function drawEnd(t){
   const ink=z?'#f4ead8':'#2a1a0c',sub=z?'#c8b090':'#5a4028';
   txt(win?'VÍTĚZSTVÍ':'PORÁŽKA',215,46,20,win?(z?'#f8d870':'#8a6a10'):'#c83020','center',z);
   if(endInfo.reason)txt(endInfo.reason,215,68,9,win?(z?'#a8e080':'#2a6a20'):'#a83020','center',z);
-  wrap(win?C.win:C.lose,10,180).forEach((l,k)=>txt(l,125,84+k*11,10,ink,'left',z));
+  {const T=win?C.win:C.lose;let sz=10,lh=11,L=wrap(T,10,180);if(L.length>5){sz=9;lh=10;L=wrap(T,9,180);}if(L.length>6){sz=8;lh=9;L=wrap(T,8,180);}L.forEach((l,k)=>txt(l,125,84+k*lh,sz,ink,'left',z));}
   const m=Math.floor(G.t/60),s=Math.floor(G.t%60);
   txt(`Čas: ${m}:${String(s).padStart(2,'0')}   Vytěženo: ${Math.floor(G.stats.mined[0])} tolarů`,18,163,8,sub,'left',z);
   txt(`Zničeno nepřátel: ${G.stats.killed[0]}   Vlastní ztráty: ${G.stats.lost[0]}`,18,173,8,sub,'left',z);
@@ -3141,7 +3137,7 @@ initGfx();genTitle();
 (document.fonts&&document.fonts.load?Promise.race([document.fonts.load('10px VT323'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
 
 // Testovací háčky
-window.__game={popUsed,popCap,setDiff,passable,orderMove,makeUnit,orderAttack,applyUpg,treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
+window.__game={endGame,popUsed,popCap,setDiff,passable,orderMove,makeUnit,orderAttack,applyUpg,treasury,canStash,addB,makeBld,get HZ(){return HZ;},revealAll(){explored.fill(1);vis.fill(1);},scrW,centerCamTile,s2w,get TERRQ(){return TERRQ;},get endInfo(){return endInfo;},get G(){return G;},get scene(){return scene;},newGame,startBrief,advanceBrief,update,placeBuilding,enqueueUnit,enqueueUpg,hasUpg,applyUpg,spawnAt,orderAmove,orderMove,findPath,passable,LAYOUT,T,get ter(){return ter;},MW,MH,canPlace,beginCampaign,set scene(v){scene=v;}};
 </script>
 </body>
 </html>
