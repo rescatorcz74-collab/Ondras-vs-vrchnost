@@ -2452,7 +2452,7 @@ function drawTitle(t){
     for(let k=0;k<9;k++){const ph=(t*.42+k/9)%1;g.globalAlpha=(1-ph)*.9;rc(g,Math.round(fx+Math.sin(ph*7+k*1.7)*(4+ph*10)),Math.round(fy-14-ph*70),1,1,ph<.4?'#ffe080':'#f08030');}
     g.globalAlpha=1;g.restore();}
   else g.drawImage(TITLE,0,0);
-  txt('VLÁDCI BESKYD',W/2+1,13,22,'#1a0a04','center');txt('VLÁDCI BESKYD',W/2,12,22,'#f0c860','center');
+  txt('VLÁDCI BESKYD:',W/2+1,13,22,'#1a0a04','center');txt('VLÁDCI BESKYD:',W/2,12,22,'#f0c860','center');
   txt('VZPOURA 1711',W/2+1,35,12,'#1a0a04','center');txt('VZPOURA 1711',W/2,34,12,'#e8b048','center');
   const bx=196,bw=114;
   {const lw=38;txt('Obtížnost',bx+bw/2+1,118,7,'#0a0604','center');txt('Obtížnost',bx+bw/2,117,7,'#e8d8b0','center');
